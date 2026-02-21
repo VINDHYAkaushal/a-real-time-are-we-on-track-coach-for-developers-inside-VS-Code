@@ -14,7 +14,7 @@ type JobRow = {
   applicantCount: number;
 };
 
-export function JobsPanel() {
+export function JobsPanel(props: { onReviewJob?: (jobId: string) => void } = {}) {
   const [jobs, setJobs] = useState<JobRow[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -155,12 +155,22 @@ export function JobsPanel() {
                     </td>
                     <td className="py-3 pr-2">
                       <div className="flex flex-wrap gap-2">
-                        <Link
-                          className="rounded-full border border-white/12 bg-white/5 px-3 py-1 text-xs font-semibold text-white/80 hover:border-white/25 hover:bg-white/10"
-                          href={`/recruiter/jobs/${encodeURIComponent(j.id)}`}
-                        >
-                          Review
-                        </Link>
+                        {props.onReviewJob ? (
+                          <button
+                            type="button"
+                            className="rounded-full border border-white/12 bg-white/5 px-3 py-1 text-xs font-semibold text-white/80 hover:border-white/25 hover:bg-white/10"
+                            onClick={() => props.onReviewJob?.(j.id)}
+                          >
+                            Review
+                          </button>
+                        ) : (
+                          <Link
+                            className="rounded-full border border-white/12 bg-white/5 px-3 py-1 text-xs font-semibold text-white/80 hover:border-white/25 hover:bg-white/10"
+                            href={`/recruiter/jobs/${encodeURIComponent(j.id)}`}
+                          >
+                            Review
+                          </Link>
+                        )}
                         <Link
                           className="rounded-full border border-white/12 bg-white/5 px-3 py-1 text-xs font-semibold text-white/80 hover:border-white/25 hover:bg-white/10"
                           href={`/jobs/${encodeURIComponent(j.id)}`}

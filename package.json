@@ -4,6 +4,11 @@
   "private": true,
   "scripts": {
     "postinstall": "prisma generate && node scripts/vercel-migrate.mjs",
+    "db:up": "docker compose up -d",
+    "db:down": "docker compose down",
+    "db:migrate": "prisma migrate dev",
+    "db:check": "node -r dotenv/config scripts/check-db.mjs",
+    "dev:db": "npm run db:up && npm run db:migrate && next dev",
     "dev": "next dev",
     "build": "prisma generate && next build",
     "vercel-build": "prisma generate && prisma migrate deploy && next build",

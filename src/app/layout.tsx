@@ -1,6 +1,10 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { Suspense } from "react";
 import "./globals.css";
+
+import { AppNavbar } from "@/components/AppNavbar";
+import { Providers } from "@/app/providers";
 
 function toMetadataBase(input: string | undefined): URL {
   const raw = (input ?? "").trim();
@@ -45,7 +49,12 @@ export default function RootLayout({
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
-        {children}
+        <Providers>
+          <Suspense fallback={null}>
+            <AppNavbar />
+          </Suspense>
+          {children}
+        </Providers>
       </body>
     </html>
   );

@@ -20,16 +20,32 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
         const payload =
           typeof clientPayload === "string" && clientPayload.length
-            ? (JSON.parse(clientPayload) as { jobId?: unknown })
+            ? (JSON.parse(clientPayload) as { jobId?: unknown; mode?: unknown })
             : null;
+        const mode = typeof payload?.mode === "string" ? payload.mode : null;
         const jobId = typeof payload?.jobId === "string" ? payload.jobId : "";
-        if (!jobId) throw new Error("Missing jobId");
 
         const membership = await prisma.companyMember.findFirst({
           where: { userId },
           orderBy: { createdAt: "asc" },
         });
         if (!membership) throw new Error("No company workspace");
+
+        if (mode === "inbox") {
+          const okPrefix = `resumes/inbox/${membership.companyId}/`;
+          if (!pathname.startsWith(okPrefix)) throw new Error("Invalid upload path");
+          return {
+            allowedContentTypes: ["application/pdf"],
+            addRandomSuffix: true,
+            tokenPayload: JSON.stringify({
+              userId,
+              companyId: membership.companyId,
+              mode: "inbox",
+            }),
+          };
+        }
+
+        if (!jobId) throw new Error("Missing jobId");
 
         const job = await prisma.job.findUnique({
           where: { id: jobId },

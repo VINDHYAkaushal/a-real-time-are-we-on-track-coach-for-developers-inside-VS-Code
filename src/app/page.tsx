@@ -74,11 +74,15 @@ export default async function Home(props: { searchParams?: Promise<Record<string
   const panelParam = typeof searchParams.panel === "string" ? searchParams.panel : undefined;
   const embed = searchParams.embed === "1" || searchParams.embed === "true";
 
+  const redactDbError = (message: string) =>
+    message.replace(/postgres(?:ql)?:\/\/[^\s)]+/gi, "<redacted:database_url>");
+
   const session = await getServerSession(authOptions);
   const login = session?.githubLogin;
   const userId = (session?.user as unknown as { id?: string } | undefined)?.id ?? null;
 
   const username = uParam ?? login ?? null;
+  const hasDbUrl = Boolean(process.env.DATABASE_URL);
 
   if (username) {
     const snap = await (async () => {
@@ -87,11 +91,18 @@ export default async function Home(props: { searchParams?: Promise<Record<string
           where: { username },
           orderBy: { computedAt: "desc" },
         });
-      } catch {
-        return "db_error" as const;
+      } catch (e) {
+        const message = e instanceof Error ? e.message : String(e);
+        if (/password authentication failed/i.test(message)) {
+          return { kind: "db_auth_failed", message: redactDbError(message) } as const;
+        }
+        if (/relation .*snapshot.* does not exist/i.test(message)) {
+          return { kind: "db_migrations_missing", message: redactDbError(message) } as const;
+        }
+        return { kind: "db_error", message: redactDbError(message) } as const;
       }
     })();
-    if (snap === "db_error") {
+    if (typeof snap === "object" && snap && "kind" in snap) {
       return (
         <div className="min-h-screen bg-black text-white">
           <div className="pointer-events-none fixed inset-0 opacity-[0.22] [background-image:linear-gradient(to_right,rgba(255,255,255,0.06)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.06)_1px,transparent_1px)] [background-size:48px_48px]" />
@@ -99,13 +110,69 @@ export default async function Home(props: { searchParams?: Promise<Record<string
           <main className="relative mx-auto flex min-h-screen w-full max-w-4xl flex-col justify-center px-6 py-20">
             <div className="text-xs font-semibold tracking-widest text-white/55">DEVPULSE / SPLOINK</div>
             <h1 className="mt-6 text-4xl font-semibold tracking-tight md:text-5xl">
-              Database not connected.
+              {snap.kind === "db_migrations_missing"
+                ? "Database not migrated."
+                : snap.kind === "db_auth_failed"
+                  ? "Database credentials invalid."
+                  : "Database not connected."}
             </h1>
             <p className="mt-4 max-w-xl text-base leading-7 text-white/65">
-              Your app is configured to use Postgres, but your local database isn&apos;t reachable. Set{" "}
-              <span className="font-mono text-white/80">DATABASE_URL</span> to a reachable Postgres instance (e.g.
-              Neon) or start Postgres locally.
+              {snap.kind === "db_migrations_missing" ? (
+                <>
+                  Your app can reach Postgres, but the schema tables aren&apos;t created yet. Run Prisma migrations
+                  against your Neon database.
+                </>
+              ) : snap.kind === "db_auth_failed" ? (
+                <>
+                  Your app can reach Postgres, but the username/password in{" "}
+                  <span className="font-mono text-white/80">DATABASE_URL</span> are incorrect. Copy the latest{" "}
+                  <span className="font-semibold text-white/80">Direct connection string</span> from Neon and paste it
+                  into <span className="font-mono text-white/80">.env</span>.
+                </>
+              ) : hasDbUrl ? (
+                <>
+                  Your app is configured to use Postgres, but your database isn&apos;t reachable.
+                </>
+              ) : (
+                <>
+                  Your app is configured to use Postgres, but{" "}
+                  <span className="font-mono text-white/80">DATABASE_URL</span> isn&apos;t set.
+                </>
+              )}
             </p>
+
+            <div className="mt-6 max-w-xl rounded-2xl border border-white/12 bg-white/[0.03] p-5 text-sm text-white/70">
+              <div className="text-xs font-semibold tracking-widest text-white/55">LOCAL FIX</div>
+              <div className="mt-2">
+                {snap.kind === "db_migrations_missing" ? (
+                  <>Create the tables with:</>
+                ) : snap.kind === "db_auth_failed" ? (
+                  <>Verify your connection string works with:</>
+                ) : (
+                  <>If you&apos;re using Neon, make sure your connection string is the direct (non-pooler) URL.</>
+                )}
+              </div>
+              <pre className="mt-3 overflow-x-auto rounded-xl border border-white/10 bg-black/40 px-4 py-3 font-mono text-xs text-white/80">
+                <code>
+                  {snap.kind === "db_migrations_missing"
+                    ? "npx prisma migrate deploy"
+                    : snap.kind === "db_auth_failed"
+                      ? "npm run db:check"
+                      : "npx prisma migrate deploy"}
+                </code>
+              </pre>
+              <div className="mt-3">
+                {process.env.NODE_ENV !== "production" ? (
+                  <>
+                    Error: <span className="font-mono text-white/80">{snap.message}</span>
+                  </>
+                ) : (
+                  <>
+                    Check <span className="font-mono text-white/80">DATABASE_URL</span> and your network access.
+                  </>
+                )}
+              </div>
+            </div>
 
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
               <Link

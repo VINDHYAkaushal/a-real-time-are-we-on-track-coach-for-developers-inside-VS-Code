@@ -23,6 +23,7 @@ model User {
   snapshots     Snapshot[]
   companyMemberships CompanyMember[]
   applications  Application[]
+  reviewedResumeInboxItems ResumeInboxItem[] @relation("ResumeInboxReviewedBy")
 
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
@@ -51,6 +52,12 @@ enum ApplicationStage {
   reject
 }
 
+enum ResumeInboxStatus {
+  inbox
+  accepted
+  rejected
+}
+
 model Company {
   id        String   @id @default(cuid())
   name      String
@@ -63,6 +70,7 @@ model Company {
   jobs      Job[]
   applications Application[]
   resumes   ResumeDocument[]
+  resumeInbox ResumeInboxItem[]
 }
 
 model CompanyMember {
@@ -133,6 +141,7 @@ model Application {
   job       Job              @relation(fields: [jobId], references: [id], onDelete: Cascade)
   user      User?            @relation(fields: [userId], references: [id], onDelete: SetNull)
   resumes   ResumeDocument[]
+  acceptedFromInbox ResumeInboxItem[] @relation("ResumeInboxAcceptedApplication")
 
   @@unique([jobId, userId])
   @@index([companyId, stage])
@@ -166,6 +175,39 @@ model ResumeDocument {
   @@index([applicationId, createdAt])
   @@index([jobId, createdAt])
   @@index([companyId, createdAt])
+}
+
+model ResumeInboxItem {
+  id                    String            @id @default(cuid())
+  companyId              String
+  status                ResumeInboxStatus @default(inbox)
+
+  blobPathname          String
+  blobUrl               String
+  blobDownloadUrl       String
+  originalFilename      String
+  contentType           String
+  sizeBytes             Int
+
+  displayName           String?
+  githubLogin           String?
+  email                 String?
+  note                  String?
+  detected              Json?
+  extractedText         Json?
+
+  reviewedByUserId      String?
+  reviewedAt            DateTime?
+  acceptedApplicationId String?
+
+  createdAt             DateTime @default(now())
+
+  company               Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  reviewedBy            User?        @relation("ResumeInboxReviewedBy", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+  acceptedApplication   Application? @relation("ResumeInboxAcceptedApplication", fields: [acceptedApplicationId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, status, createdAt])
+  @@index([acceptedApplicationId])
 }
 
 model Account {

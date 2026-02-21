@@ -8,8 +8,17 @@ Copy `.env.example` → `.env` and fill in values.
 
 ### 2) Set up the database
 
+If you don't already have Postgres running locally, this repo includes a `docker-compose.yml`:
+
 ```bash
-npx prisma migrate dev
+npm run dev:db
+```
+
+Or, if you want to run the steps separately:
+
+```bash
+npm run db:up
+npm run db:migrate
 ```
 
 ### 3) Run the dev server

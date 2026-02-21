@@ -1,8 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 
 import { JobsPanel } from "@/components/recruiter/JobsPanel";
+import { JobApplicants } from "@/components/recruiter/JobApplicants";
+import { ResumeViewer } from "@/components/recruiter/ResumeViewer";
+import { ResumeInbox } from "@/components/recruiter/ResumeInbox";
 
 type CompanyInfo = { id: string; name: string; slug: string; role: string };
 type Candidate = {
@@ -32,7 +36,12 @@ const STAGES = [
 ] as const;
 
 export function RecruiterDashboard(props: { company: CompanyInfo }) {
-  const [view, setView] = useState<"candidates" | "jobs">("candidates");
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const jobIdParam = searchParams?.get("job");
+  const inJobWorkspace = Boolean(jobIdParam);
+
+  const [view, setView] = useState<"inbox" | "candidates" | "jobs">("inbox");
   const [stage, setStage] = useState<string>("inbox");
   const [q, setQ] = useState("");
   const [rows, setRows] = useState<Candidate[]>([]);
@@ -84,11 +93,39 @@ export function RecruiterDashboard(props: { company: CompanyInfo }) {
 
   const intakeUrl = useMemo(() => `/c/${props.company.slug}`, [props.company.slug]);
 
+  useEffect(() => {
+    try {
+      if (inJobWorkspace && jobIdParam) {
+        localStorage.setItem("recruiter:lastView", "job");
+        localStorage.setItem("recruiter:lastJobId", jobIdParam);
+      } else {
+        localStorage.setItem("recruiter:lastView", view);
+      }
+    } catch {
+      // ignore
+    }
+  }, [inJobWorkspace, jobIdParam, view]);
+
+  function openJob(jobId: string) {
+    try {
+      localStorage.setItem("recruiter:lastJobId", jobId);
+      localStorage.setItem("recruiter:lastView", "job");
+    } catch {
+      // ignore
+    }
+    router.push(`/recruiter?job=${encodeURIComponent(jobId)}`);
+  }
+
+  function closeJob() {
+    router.push("/recruiter");
+    setView("jobs");
+  }
+
   return (
     <div className="min-h-screen bg-black text-white">
       <div className="pointer-events-none fixed inset-0 opacity-[0.22] [background-image:linear-gradient(to_right,rgba(255,255,255,0.06)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.06)_1px,transparent_1px)] [background-size:48px_48px]" />
 
-      <main className="relative mx-auto w-full max-w-6xl px-6 py-12">
+      <main id="top" className="relative mx-auto w-full max-w-7xl px-6 py-12">
         <div className="flex flex-col gap-8">
           <header className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
             <div>
@@ -109,31 +146,58 @@ export function RecruiterDashboard(props: { company: CompanyInfo }) {
                   View public jobs →
                 </a>
               </div>
-              <div className="mt-4 inline-flex items-center gap-1 rounded-full border border-white/12 bg-white/[0.03] p-1 text-xs font-semibold">
-                <button
-                  type="button"
-                  className={[
-                    "rounded-full px-3 py-1",
-                    view === "candidates" ? "bg-white/10 text-white" : "text-white/70 hover:bg-white/10 hover:text-white",
-                  ].join(" ")}
-                  onClick={() => setView("candidates")}
-                >
-                  Candidates
-                </button>
-                <button
-                  type="button"
-                  className={[
-                    "rounded-full px-3 py-1",
-                    view === "jobs" ? "bg-white/10 text-white" : "text-white/70 hover:bg-white/10 hover:text-white",
-                  ].join(" ")}
-                  onClick={() => setView("jobs")}
-                >
-                  Jobs
-                </button>
-              </div>
+              {!inJobWorkspace ? (
+                <div className="mt-4 inline-flex items-center gap-1 rounded-full border border-white/12 bg-white/[0.03] p-1 text-xs font-semibold">
+                  <button
+                    type="button"
+                    className={[
+                      "rounded-full px-3 py-1",
+                      view === "inbox" ? "bg-white/10 text-white" : "text-white/70 hover:bg-white/10 hover:text-white",
+                    ].join(" ")}
+                    onClick={() => setView("inbox")}
+                  >
+                    Inbox
+                  </button>
+                  <button
+                    type="button"
+                    className={[
+                      "rounded-full px-3 py-1",
+                      view === "candidates"
+                        ? "bg-white/10 text-white"
+                        : "text-white/70 hover:bg-white/10 hover:text-white",
+                    ].join(" ")}
+                    onClick={() => setView("candidates")}
+                  >
+                    Candidates
+                  </button>
+                  <button
+                    type="button"
+                    className={[
+                      "rounded-full px-3 py-1",
+                      view === "jobs" ? "bg-white/10 text-white" : "text-white/70 hover:bg-white/10 hover:text-white",
+                    ].join(" ")}
+                    onClick={() => setView("jobs")}
+                  >
+                    Jobs
+                  </button>
+                </div>
+              ) : (
+                <div className="mt-4 flex flex-wrap items-center gap-2">
+                  <span className="rounded-full border border-white/12 bg-white/[0.03] px-3 py-1 text-xs font-semibold text-white/70">
+                    Job workspace
+                  </span>
+                  <button
+                    type="button"
+                    onClick={closeJob}
+                    className="rounded-full border border-white/12 bg-white/5 px-3 py-1 text-xs font-semibold text-white/80 hover:border-white/25 hover:bg-white/10"
+                  >
+                    ← Back to dashboard
+                  </button>
+                </div>
+              )}
             </div>
 
-            {view === "candidates" ? (
+            {!inJobWorkspace && view === "candidates" ? (
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                 <input
                   value={usernameOrUrl}
@@ -171,8 +235,36 @@ export function RecruiterDashboard(props: { company: CompanyInfo }) {
             ) : null}
           </header>
 
-          {view === "jobs" ? (
-            <JobsPanel />
+          {inJobWorkspace && jobIdParam ? (
+            <div className="flex flex-col gap-12">
+              <JobApplicants jobId={jobIdParam} variant="section" resumeHref="#resume" resumeLabel="Resume analysis ↓" />
+
+              <section id="resume" className="scroll-mt-28">
+                <div className="flex flex-col gap-2 md:flex-row md:items-end md:justify-between">
+                  <div>
+                    <div className="text-xs font-semibold tracking-widest text-white/55">RECRUITER</div>
+                    <h2 className="mt-2 text-2xl font-semibold tracking-tight">Resume analysis</h2>
+                    <div className="mt-2 text-sm text-white/60">
+                      Upload a PDF, review extracted evidence, then add it to this job.
+                    </div>
+                  </div>
+                  <a
+                    href="#top"
+                    className="inline-flex items-center justify-center rounded-full border border-white/15 bg-white/5 px-4 py-2 text-sm font-medium text-white hover:border-white/30 hover:bg-white/10"
+                  >
+                    Back to top ↑
+                  </a>
+                </div>
+
+                <div className="mt-6">
+                  <ResumeViewer jobId={jobIdParam} />
+                </div>
+              </section>
+            </div>
+          ) : view === "inbox" ? (
+            <ResumeInbox />
+          ) : view === "jobs" ? (
+            <JobsPanel onReviewJob={(id) => openJob(id)} />
           ) : (
             <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
               <div className="lg:col-span-8">
