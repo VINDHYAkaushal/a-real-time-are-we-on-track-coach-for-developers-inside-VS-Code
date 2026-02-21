@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
+import { getToken } from "next-auth/jwt";
 
 import { prisma } from "@/lib/prisma";
-import { normalizeGitHubUsername } from "@/lib/normalizeUsername";
 
 export const dynamic = "force-dynamic";
 
@@ -31,16 +31,22 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Rate limited" }, { status: 429 });
   }
 
+  const token = await getToken({ req: req as unknown as Parameters<typeof getToken>[0]["req"] });
+  const userId = token?.sub;
+  const username = typeof (token as unknown as { githubLogin?: unknown })?.githubLogin === "string"
+    ? ((token as unknown as { githubLogin: string }).githubLogin || "").trim()
+    : "";
+  if (!userId || !username) {
+    return NextResponse.json({ error: "Sign in with GitHub to apply" }, { status: 401 });
+  }
+
   const body = (await req.json().catch(() => null)) as
-    | { jobId?: unknown; usernameOrUrl?: unknown; email?: unknown; note?: unknown }
+    | { jobId?: unknown; email?: unknown; note?: unknown }
     | null;
 
   const jobId = typeof body?.jobId === "string" ? body.jobId.trim() : "";
-  const usernameOrUrl = typeof body?.usernameOrUrl === "string" ? body.usernameOrUrl : "";
-  const username = normalizeGitHubUsername(usernameOrUrl);
 
   if (!jobId) return NextResponse.json({ error: "Missing jobId" }, { status: 400 });
-  if (!username) return NextResponse.json({ error: "Invalid username or URL" }, { status: 400 });
 
   const job = await prisma.job.findUnique({
     where: { id: jobId },
@@ -52,15 +58,17 @@ export async function POST(req: Request) {
   const note = typeof body?.note === "string" ? body.note.trim().slice(0, 1000) : null;
 
   const app = await prisma.application.upsert({
-    where: { jobId_username: { jobId: job.id, username } },
+    where: { jobId_userId: { jobId: job.id, userId } },
     update: {
       stage: "inbox",
+      username,
       email: email || undefined,
       note: note || undefined,
     },
     create: {
       companyId: job.companyId,
       jobId: job.id,
+      userId,
       username,
       stage: "inbox",
       email: email || undefined,

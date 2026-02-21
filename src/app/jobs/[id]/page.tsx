@@ -1,13 +1,18 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
+import { getServerSession } from "next-auth";
 
+import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { SignInButton } from "@/components/AuthControls";
 import { JobApplyForm } from "@/components/market/JobApplyForm";
 
 export const dynamic = "force-dynamic";
 
 export default async function JobPage(props: { params: Promise<{ id: string }> }) {
   const { id } = await props.params;
+  const session = await getServerSession(authOptions);
+
   const job = await prisma.job.findUnique({
     where: { id },
     include: { company: { select: { name: true, slug: true } } },
@@ -43,7 +48,16 @@ export default async function JobPage(props: { params: Promise<{ id: string }> }
         ) : null}
 
         <div className="mt-8 rounded-2xl border border-white/12 bg-white/[0.03] p-6">
-          <JobApplyForm jobId={job.id} companyName={job.company.name} roleTitle={job.title} />
+          {session ? (
+            <JobApplyForm jobId={job.id} companyName={job.company.name} roleTitle={job.title} />
+          ) : (
+            <div className="flex flex-col gap-4">
+              <div className="text-sm text-white/70">
+                Sign in with GitHub to apply. We use your DevPulse profile as your application identity.
+              </div>
+              <SignInButton callbackUrl={`/jobs/${encodeURIComponent(job.id)}`} />
+            </div>
+          )}
         </div>
 
         <div className="mt-6 text-xs text-white/45">

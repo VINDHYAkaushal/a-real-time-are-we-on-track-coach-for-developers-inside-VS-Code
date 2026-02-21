@@ -5,6 +5,7 @@ import { headers } from "next/headers";
 import { SignOutButton } from "@/components/AuthControls";
 import { Heatmap } from "@/components/Heatmap";
 import { ShareBar } from "@/components/ShareBar";
+import { prisma } from "@/lib/prisma";
 
 type Profile = { login: string; name: string | null; avatarUrl: string; url: string };
 type SubScores = {
@@ -54,6 +55,8 @@ export async function UserCard(props: {
   topArtifacts: unknown;
   calendar: unknown;
   showOwnerControls?: boolean;
+  viewerUserId?: string | null;
+  panel?: string;
   embed?: boolean;
 }) {
   const h = await headers();
@@ -69,6 +72,76 @@ export async function UserCard(props: {
   const calendar = props.calendar as Calendar;
 
   const tier = scoreTier(props.buildScore);
+  const panelRaw = (props.panel ?? "").trim().toLowerCase();
+  const panel: "card" | "jobs" | "applications" =
+    panelRaw === "jobs" ? "jobs" : panelRaw === "applications" ? "applications" : "card";
+
+  const canUseTabs = Boolean(!props.embed && props.showOwnerControls);
+  const effectivePanel = canUseTabs ? panel : "card";
+
+  const tabHref = (next: "card" | "jobs" | "applications") => {
+    const base = `/${encodeURIComponent(props.username)}`;
+    return next === "card" ? base : `${base}?panel=${encodeURIComponent(next)}`;
+  };
+
+  let jobsPanel:
+    | null
+    | {
+        jobs: Array<{
+          id: string;
+          title: string;
+          location: string | null;
+          description: string | null;
+          company: { name: string; slug: string };
+        }>;
+        appliedByJobId: Map<string, { stage: string; updatedAt: Date }>;
+      } = null;
+
+  let applicationsPanel:
+    | null
+    | Array<{
+        id: string;
+        stage: string;
+        updatedAt: Date;
+        job: { id: string; title: string; location: string | null; company: { name: string; slug: string } };
+      }> = null;
+
+  if (effectivePanel === "jobs") {
+    const jobs = await prisma.job.findMany({
+      where: { active: true },
+      include: { company: { select: { name: true, slug: true } } },
+      orderBy: { updatedAt: "desc" },
+      take: 200,
+    });
+
+    const appliedByJobId = new Map<string, { stage: string; updatedAt: Date }>();
+    if (props.viewerUserId) {
+      const applied = await prisma.application.findMany({
+        where: { userId: props.viewerUserId, jobId: { in: jobs.map((j) => j.id) } },
+        select: { jobId: true, stage: true, updatedAt: true },
+        take: 2000,
+      });
+      for (const a of applied) appliedByJobId.set(a.jobId, { stage: a.stage, updatedAt: a.updatedAt });
+    }
+
+    jobsPanel = { jobs, appliedByJobId };
+  }
+
+  if (effectivePanel === "applications") {
+    if (props.viewerUserId) {
+      const apps = await prisma.application.findMany({
+        where: { userId: props.viewerUserId },
+        include: {
+          job: { select: { id: true, title: true, location: true, company: { select: { name: true, slug: true } } } },
+        },
+        orderBy: { updatedAt: "desc" },
+        take: 200,
+      });
+      applicationsPanel = apps.map((a) => ({ id: a.id, stage: a.stage, updatedAt: a.updatedAt, job: a.job }));
+    } else {
+      applicationsPanel = [];
+    }
+  }
 
   return (
     <div className={["bg-black text-white", props.embed ? "" : "min-h-screen"].join(" ")}>
@@ -78,9 +151,52 @@ export async function UserCard(props: {
         <header className="flex flex-col gap-6">
           {!props.embed && props.showOwnerControls ? (
             <div className="flex items-center justify-between">
-              <Link className="text-xs font-semibold tracking-widest text-white/55 hover:text-white" href="/">
-                ← Landing
-              </Link>
+              <div className="flex flex-wrap items-center gap-2">
+                <Link className="text-xs font-semibold tracking-widest text-white/55 hover:text-white" href="/">
+                  ← Landing
+                </Link>
+                <div className="inline-flex items-center gap-1 rounded-full border border-white/12 bg-white/[0.03] p-1 text-xs font-semibold">
+                  <Link
+                    className={[
+                      "rounded-full px-3 py-1",
+                      effectivePanel === "card"
+                        ? "bg-white/10 text-white"
+                        : "text-white/70 hover:bg-white/10 hover:text-white",
+                    ].join(" ")}
+                    href={tabHref("card")}
+                  >
+                    Card
+                  </Link>
+                  <Link
+                    className={[
+                      "rounded-full px-3 py-1",
+                      effectivePanel === "jobs"
+                        ? "bg-white/10 text-white"
+                        : "text-white/70 hover:bg-white/10 hover:text-white",
+                    ].join(" ")}
+                    href={tabHref("jobs")}
+                  >
+                    Jobs
+                  </Link>
+                  <Link
+                    className={[
+                      "rounded-full px-3 py-1",
+                      effectivePanel === "applications"
+                        ? "bg-white/10 text-white"
+                        : "text-white/70 hover:bg-white/10 hover:text-white",
+                    ].join(" ")}
+                    href={tabHref("applications")}
+                  >
+                    Applications
+                  </Link>
+                </div>
+                <Link
+                  className="rounded-full border border-white/12 bg-white/5 px-3 py-1 text-xs font-semibold text-white/75 hover:border-white/25 hover:bg-white/10 hover:text-white"
+                  href="/jobs"
+                >
+                  Public board →
+                </Link>
+              </div>
               <SignOutButton />
             </div>
           ) : null}
@@ -126,7 +242,140 @@ export async function UserCard(props: {
           ) : null}
         </header>
 
-        <section className={["mt-10 flex flex-col gap-6", props.embed ? "mt-6" : ""].join(" ")}>
+        {effectivePanel === "jobs" ? (
+          <section className={["mt-10 flex flex-col gap-6", props.embed ? "mt-6" : ""].join(" ")}>
+            <div className="rounded-2xl border border-white/12 bg-white/[0.03] p-6">
+              <div className="flex items-end justify-between gap-4">
+                <div>
+                  <div className="text-xs font-semibold tracking-widest text-white/55">BUILDER</div>
+                  <div className="mt-2 text-2xl font-semibold tracking-tight">Jobs for you</div>
+                  <div className="mt-2 text-sm text-white/60">
+                    Browse roles and apply with your DevPulse profile.
+                  </div>
+                </div>
+                <Link
+                  href="/jobs"
+                  className="rounded-full border border-white/12 bg-white/5 px-4 py-2 text-xs font-semibold text-white/80 hover:border-white/25 hover:bg-white/10"
+                >
+                  Open public board →
+                </Link>
+              </div>
+
+              <div className="mt-5 grid grid-cols-1 gap-4">
+                {(jobsPanel?.jobs ?? []).length ? (
+                  (jobsPanel!.jobs).slice(0, 50).map((j) => {
+                    const app = jobsPanel!.appliedByJobId.get(j.id) ?? null;
+                    return (
+                      <Link
+                        key={j.id}
+                        href={`/jobs/${encodeURIComponent(j.id)}`}
+                        className="group rounded-xl border border-white/10 bg-black/30 p-4 hover:border-white/25"
+                      >
+                        <div className="flex items-start justify-between gap-4">
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold tracking-widest text-white/55">
+                              {j.company.name} · /c/{j.company.slug}
+                            </div>
+                            <div className="mt-2 truncate text-sm font-semibold text-white/90">
+                              {j.title}
+                            </div>
+                            <div className="mt-1 text-xs text-white/55">
+                              {j.location ?? "Location flexible"}
+                            </div>
+                          </div>
+                          {app ? (
+                            <div className="shrink-0 text-right">
+                              <div className="rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold text-white/85">
+                                Applied · {app.stage}
+                              </div>
+                              <div className="mt-1 text-[11px] text-white/45">
+                                {app.updatedAt.toLocaleDateString()}
+                              </div>
+                            </div>
+                          ) : null}
+                        </div>
+                        {j.description ? (
+                          <div className="mt-3 line-clamp-2 text-xs leading-5 text-white/60">
+                            {j.description}
+                          </div>
+                        ) : null}
+                      </Link>
+                    );
+                  })
+                ) : (
+                  <div className="text-sm text-white/60">No active jobs yet.</div>
+                )}
+              </div>
+            </div>
+          </section>
+        ) : effectivePanel === "applications" ? (
+          <section className={["mt-10 flex flex-col gap-6", props.embed ? "mt-6" : ""].join(" ")}>
+            <div className="rounded-2xl border border-white/12 bg-white/[0.03] p-6">
+              <div className="flex items-end justify-between gap-4">
+                <div>
+                  <div className="text-xs font-semibold tracking-widest text-white/55">BUILDER</div>
+                  <div className="mt-2 text-2xl font-semibold tracking-tight">My applications</div>
+                  <div className="mt-2 text-sm text-white/60">Track your stage across roles.</div>
+                </div>
+                <Link
+                  href={tabHref("jobs")}
+                  className="rounded-full border border-white/12 bg-white/5 px-4 py-2 text-xs font-semibold text-white/80 hover:border-white/25 hover:bg-white/10"
+                >
+                  Browse jobs →
+                </Link>
+              </div>
+
+              <div className="mt-6 overflow-x-auto">
+                <table className="min-w-full text-sm">
+                  <thead className="text-left text-xs font-semibold tracking-widest text-white/55">
+                    <tr>
+                      <th className="py-2 pr-4">ROLE</th>
+                      <th className="py-2 pr-4">COMPANY</th>
+                      <th className="py-2 pr-4">STAGE</th>
+                      <th className="py-2 pr-2">UPDATED</th>
+                    </tr>
+                  </thead>
+                  <tbody className="text-white/85">
+                    {applicationsPanel && applicationsPanel.length ? (
+                      applicationsPanel.map((a) => (
+                        <tr key={a.id} className="border-t border-white/10">
+                          <td className="py-3 pr-4">
+                            <Link
+                              className="font-semibold text-white hover:text-white/80"
+                              href={`/jobs/${encodeURIComponent(a.job.id)}`}
+                            >
+                              {a.job.title}
+                            </Link>
+                            <div className="mt-1 text-xs text-white/45">{a.job.location ?? "Location flexible"}</div>
+                          </td>
+                          <td className="py-3 pr-4 text-white/70">
+                            {a.job.company.name}
+                            <div className="mt-1 text-xs text-white/45">/c/{a.job.company.slug}</div>
+                          </td>
+                          <td className="py-3 pr-4">
+                            <span className="rounded-full border border-white/12 bg-white/5 px-3 py-1 text-xs font-semibold text-white/80">
+                              {a.stage}
+                            </span>
+                          </td>
+                          <td className="py-3 pr-2 text-white/55">
+                            {a.updatedAt.toLocaleDateString()}
+                          </td>
+                        </tr>
+                      ))
+                    ) : (
+                      <tr>
+                        <td className="py-6 text-white/60" colSpan={4}>
+                          No applications yet. Browse jobs to apply.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+        ) : (
+          <section className={["mt-10 flex flex-col gap-6", props.embed ? "mt-6" : ""].join(" ")}>
           <div className="rounded-2xl border border-white/12 bg-white/[0.03] p-6">
             <div className="flex items-end justify-between">
               <div>
@@ -302,6 +551,7 @@ export async function UserCard(props: {
             </div>
           </div>
         </section>
+        )}
 
         <footer className={["mt-14 flex flex-col gap-2 text-xs text-white/45", props.embed ? "hidden" : ""].join(" ")}>
           <div>DevPulse / Sploink — verified behavioral telemetry from GitHub.</div>

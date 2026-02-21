@@ -1,5 +1,4 @@
 import { getServerSession } from "next-auth";
-import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -66,10 +65,12 @@ export default async function Home(props: { searchParams?: Promise<Record<string
   const searchParams = (await props.searchParams) ?? {};
   const error = typeof searchParams.error === "string" ? searchParams.error : undefined;
   const uParam = typeof searchParams.u === "string" ? searchParams.u : undefined;
+  const panelParam = typeof searchParams.panel === "string" ? searchParams.panel : undefined;
   const embed = searchParams.embed === "1" || searchParams.embed === "true";
 
   const session = await getServerSession(authOptions);
   const login = session?.githubLogin;
+  const userId = (session?.user as unknown as { id?: string } | undefined)?.id ?? null;
 
   const username = uParam ?? login ?? null;
 
@@ -161,6 +162,8 @@ export default async function Home(props: { searchParams?: Promise<Record<string
         topArtifacts={snap.topArtifacts}
         calendar={snap.calendar}
         showOwnerControls={Boolean(session && login === username)}
+        viewerUserId={userId}
+        panel={panelParam}
         embed={embed}
       />
     );

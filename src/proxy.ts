@@ -6,6 +6,8 @@ const RESERVED_EXACT = new Set([
   "/favicon.ico",
   "/robots.txt",
   "/sitemap.xml",
+  "/jobs",
+  "/me",
   "/recruiter",
   "/c",
 ]);

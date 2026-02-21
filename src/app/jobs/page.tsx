@@ -1,6 +1,9 @@
 import Link from "next/link";
+import { getServerSession } from "next-auth";
 
+import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { SignInButton } from "@/components/AuthControls";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +17,9 @@ export default async function JobsPage(props: {
 }) {
   const searchParams = (await props.searchParams) ?? {};
   const q = typeof searchParams.q === "string" ? searchParams.q.trim() : "";
+
+  const session = await getServerSession(authOptions);
+  const userId = (session?.user as unknown as { id?: string } | undefined)?.id ?? null;
 
   const jobs = await prisma.job.findMany({
     where: {
@@ -37,6 +43,16 @@ export default async function JobsPage(props: {
     take: 200,
   });
 
+  const appliedSet = new Set<string>();
+  if (userId && jobs.length) {
+    const applied = await prisma.application.findMany({
+      where: { userId, jobId: { in: jobs.map((j) => j.id) } },
+      select: { jobId: true },
+      take: 2000,
+    });
+    for (const a of applied) appliedSet.add(a.jobId);
+  }
+
   return (
     <div className="min-h-screen bg-black text-white">
       <div className="pointer-events-none fixed inset-0 opacity-[0.22] [background-image:linear-gradient(to_right,rgba(255,255,255,0.06)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.06)_1px,transparent_1px)] [background-size:48px_48px]" />
@@ -47,8 +63,28 @@ export default async function JobsPage(props: {
             <div className="text-xs font-semibold tracking-widest text-white/55">MARKETPLACE</div>
             <h1 className="mt-2 text-3xl font-semibold tracking-tight">Open roles</h1>
             <p className="mt-2 max-w-2xl text-sm text-white/60">
-              Browse roles and apply with your DevPulse link or GitHub username.
+              Browse roles and apply with your GitHub-backed DevPulse profile.
             </p>
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              {session ? (
+                <>
+                  <Link
+                    href="/me/jobs"
+                    className="rounded-full border border-white/12 bg-white/5 px-4 py-2 text-xs font-semibold text-white/80 hover:border-white/25 hover:bg-white/10"
+                  >
+                    My jobs →
+                  </Link>
+                  <Link
+                    href="/me/applications"
+                    className="rounded-full border border-white/12 bg-white/5 px-4 py-2 text-xs font-semibold text-white/80 hover:border-white/25 hover:bg-white/10"
+                  >
+                    My applications →
+                  </Link>
+                </>
+              ) : (
+                <SignInButton callbackUrl="/jobs" />
+              )}
+            </div>
           </div>
 
           <form className="flex items-center gap-2">
@@ -85,8 +121,15 @@ export default async function JobsPage(props: {
                       {j.location ? j.location : "Location flexible"}
                     </div>
                   </div>
-                  <div className="text-xs font-semibold text-white/55">
-                    {j._count.applications} applicant{j._count.applications === 1 ? "" : "s"}
+                  <div className="flex flex-col items-end gap-2">
+                    {appliedSet.has(j.id) ? (
+                      <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold text-white/85">
+                        Applied
+                      </span>
+                    ) : null}
+                    <div className="text-xs font-semibold text-white/55">
+                      {j._count.applications} applicant{j._count.applications === 1 ? "" : "s"}
+                    </div>
                   </div>
                 </div>
                 {j.description ? (

@@ -22,6 +22,7 @@ model User {
   sessions      Session[]
   snapshots     Snapshot[]
   companyMemberships CompanyMember[]
+  applications  Application[]
 
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
@@ -118,6 +119,7 @@ model Application {
   id        String           @id @default(cuid())
   companyId String
   jobId     String
+  userId    String?
   username  String
   stage     ApplicationStage @default(inbox)
   email     String?
@@ -127,11 +129,13 @@ model Application {
 
   company   Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
   job       Job              @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  user      User?            @relation(fields: [userId], references: [id], onDelete: SetNull)
 
-  @@unique([jobId, username])
+  @@unique([jobId, userId])
   @@index([companyId, stage])
   @@index([jobId, stage])
   @@index([companyId, updatedAt])
+  @@index([userId, updatedAt])
 }
 
 model Account {
