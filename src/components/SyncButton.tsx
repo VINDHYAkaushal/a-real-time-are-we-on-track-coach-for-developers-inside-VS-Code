@@ -1,9 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 
 export function SyncButton() {
   const [state, setState] = useState<"idle" | "syncing" | "error">("idle");
+  const router = useRouter();
 
   return (
     <button
@@ -18,7 +20,8 @@ export function SyncButton() {
           if (!res.ok) throw new Error(json?.error ?? "Sync failed");
           setState("idle");
           if (typeof json.username === "string" && json.username.length) {
-            window.location.href = `/u/${json.username}`;
+            router.replace(`/${encodeURIComponent(json.username)}`);
+            router.refresh();
           }
         } catch {
           setState("error");

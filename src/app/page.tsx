@@ -1,18 +1,99 @@
-import Link from "next/link";
 import { getServerSession } from "next-auth";
+import { notFound } from "next/navigation";
+import type { Metadata } from "next";
 
 import { authOptions } from "@/lib/auth";
 import { SignInButton, SignOutButton } from "@/components/AuthControls";
 import { SyncButton } from "@/components/SyncButton";
+import { prisma } from "@/lib/prisma";
+import { UserCard } from "@/components/UserCard";
 
 export const dynamic = "force-dynamic";
+
+function scoreTier(score: number): "S" | "A" | "B" | "C" {
+  if (score >= 850) return "S";
+  if (score >= 700) return "A";
+  if (score >= 500) return "B";
+  return "C";
+}
+
+export async function generateMetadata(props: {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+}): Promise<Metadata> {
+  const searchParams = (await props.searchParams) ?? {};
+  const uParam = typeof searchParams.u === "string" ? searchParams.u : undefined;
+  if (!uParam) return {};
+
+  const snap = await prisma.snapshot.findFirst({
+    where: { username: uParam },
+    orderBy: { computedAt: "desc" },
+  });
+  if (!snap) return {};
+
+  const metrics = snap.metrics as unknown as {
+    profile?: { name?: string | null; login?: string };
+  };
+  const profile = metrics?.profile;
+  const display = profile?.name ?? profile?.login ?? uParam;
+  const tier = scoreTier(snap.buildScore);
+
+  const title = `${display} — BuildScore ${snap.buildScore} (${tier})`;
+  const description =
+    "Verified builder card from GitHub telemetry: BuildScore, consistency, top artifacts, and language fingerprint.";
+  const image = `/og/${encodeURIComponent(uParam)}`;
+
+  return {
+    title,
+    description,
+    openGraph: {
+      title,
+      description,
+      type: "profile",
+      url: `/${encodeURIComponent(uParam)}`,
+      images: [{ url: image, width: 1200, height: 630 }],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: [image],
+    },
+  };
+}
 
 export default async function Home(props: { searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
   const searchParams = (await props.searchParams) ?? {};
   const error = typeof searchParams.error === "string" ? searchParams.error : undefined;
+  const uParam = typeof searchParams.u === "string" ? searchParams.u : undefined;
+  const embed = searchParams.embed === "1" || searchParams.embed === "true";
 
   const session = await getServerSession(authOptions);
   const login = session?.githubLogin;
+
+  const username = uParam ?? login ?? null;
+
+  if (username) {
+    const snap = await prisma.snapshot.findFirst({
+      where: { username },
+      orderBy: { computedAt: "desc" },
+    });
+    if (!snap) notFound();
+
+    return (
+      <UserCard
+        username={username}
+        buildScore={snap.buildScore}
+        computedAtIso={snap.computedAt.toISOString()}
+        metrics={snap.metrics}
+        subScores={snap.subScores}
+        languageMix={snap.languageMix}
+        topArtifacts={snap.topArtifacts}
+        calendar={snap.calendar}
+        showOwnerControls={Boolean(session && login === username)}
+        embed={embed}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen bg-black text-white">
@@ -50,14 +131,6 @@ export default async function Home(props: { searchParams?: Promise<Record<string
             ) : (
               <>
                 <SyncButton />
-                {login ? (
-                  <Link
-                    href={`/u/${login}`}
-                    className="inline-flex items-center justify-center rounded-full border border-white/15 bg-white/5 px-5 py-2 text-sm font-medium text-white hover:border-white/30 hover:bg-white/10"
-                  >
-                    View my card
-                  </Link>
-                ) : null}
                 <SignOutButton />
               </>
             )}

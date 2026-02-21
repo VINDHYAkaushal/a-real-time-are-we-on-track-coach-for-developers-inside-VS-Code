@@ -16,6 +16,7 @@ export const metadata: Metadata = {
   title: "DevPulse / Sploink",
   description:
     "A verified builder card from GitHub behavioral telemetry. BuildScore, artifacts, and consistency — in one monochrome page.",
+  metadataBase: new URL(process.env.NEXTAUTH_URL ?? "http://localhost:3000"),
 };
 
 export default function RootLayout({
