@@ -1,0 +1,83 @@
+{
+  "buildScore": {
+    "formula": "Consistency×0.30 + Velocity×0.25 + Breadth×0.20 + Depth×0.15 + Community×0.10",
+    "scale": 10,
+    "weights": {
+      "consistency": 0.30,
+      "velocity": 0.25,
+      "breadth": 0.20,
+      "depth": 0.15,
+      "community": 0.10
+    }
+  },
+  "trajectories": [
+    "SWE internship",
+    "Quant",
+    "PM",
+    "Research",
+    "Pre-med",
+    "Founders"
+  ],
+  "trajectoryRules": {
+    "SWE internship": {
+      "description": "Software engineering internship track",
+      "signals": ["high velocity", "breadth in languages", "consistency"],
+      "weights": { "velocity": 0.3, "breadth": 0.25, "consistency": 0.25, "depth": 0.1, "community": 0.1 },
+      "skillHints": ["javascript", "python", "typescript", "react", "java", "c++"]
+    },
+    "Quant": {
+      "description": "Quantitative finance / research",
+      "signals": ["high depth", "math/stats skills", "velocity"],
+      "weights": { "depth": 0.35, "velocity": 0.25, "consistency": 0.2, "breadth": 0.1, "community": 0.1 },
+      "skillHints": ["python", "r", "matlab", "statistics", "machine learning", "c++"]
+    },
+    "PM": {
+      "description": "Product management",
+      "signals": ["community", "breadth", "consistency"],
+      "weights": { "community": 0.35, "breadth": 0.25, "consistency": 0.2, "velocity": 0.1, "depth": 0.1 },
+      "skillHints": ["product", "analytics", "communication", "design", "agile"]
+    },
+    "Research": {
+      "description": "Academic / industry research",
+      "signals": ["depth", "consistency", "community"],
+      "weights": { "depth": 0.35, "consistency": 0.25, "community": 0.2, "velocity": 0.1, "breadth": 0.1 },
+      "skillHints": ["python", "r", "machine learning", "nlp", "publications", "experiments"]
+    },
+    "Pre-med": {
+      "description": "Pre-medical / healthcare tech",
+      "signals": ["consistency", "community", "breadth"],
+      "weights": { "consistency": 0.3, "community": 0.3, "breadth": 0.2, "depth": 0.1, "velocity": 0.1 },
+      "skillHints": ["biology", "data", "python", "healthcare", "volunteer"]
+    },
+    "Founders": {
+      "description": "Startup / founder track",
+      "signals": ["velocity", "breadth", "community"],
+      "weights": { "velocity": 0.3, "breadth": 0.25, "community": 0.25, "depth": 0.1, "consistency": 0.1 },
+      "skillHints": ["fullstack", "startup", "leadership", "product", "javascript", "python"]
+    }
+  },
+  "probability": {
+    "baselineByTrajectory": {
+      "SWE internship": 0.22,
+      "Quant": 0.12,
+      "PM": 0.15,
+      "Research": 0.10,
+      "Pre-med": 0.08,
+      "Founders": 0.06
+    },
+    "resumeFieldImpact": {
+      "hasProjects": 0.08,
+      "hasRelevantExperience": 0.12,
+      "hasEducationMatch": 0.06,
+      "hasRecommendations": 0.05
+    },
+    "actions": [
+      { "id": "sync_github", "label": "Synced GitHub profile", "delta": 0.04, "description": "Verified build activity" },
+      { "id": "complete_resume", "label": "Completed resume fields", "delta": 0.06, "description": "Resume completeness" },
+      { "id": "add_projects", "label": "Added 2+ projects", "delta": 0.05, "description": "Portfolio depth" },
+      { "id": "get_referral", "label": "Got referral", "delta": 0.15, "description": "Referral boost" },
+      { "id": "custom_cover_letter", "label": "Custom cover letter", "delta": 0.03, "description": "Tailored application" },
+      { "id": "practice_interview", "label": "Practice interview", "delta": 0.02, "description": "Readiness signal" }
+    ]
+  }
+}
