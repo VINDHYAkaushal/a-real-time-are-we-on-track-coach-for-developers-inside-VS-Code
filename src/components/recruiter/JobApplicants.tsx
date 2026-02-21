@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 
 type Job = {
   id: string;
@@ -82,6 +83,12 @@ export function JobApplicants(props: { jobId: string }) {
           </div>
 
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <Link
+              href={`/recruiter/jobs/${encodeURIComponent(props.jobId)}/resume`}
+              className="inline-flex items-center justify-center rounded-full border border-white/15 bg-white/5 px-4 py-2 text-sm font-medium text-white hover:border-white/30 hover:bg-white/10"
+            >
+              View resume →
+            </Link>
             <input
               value={q}
               onChange={(e) => setQ(e.target.value)}

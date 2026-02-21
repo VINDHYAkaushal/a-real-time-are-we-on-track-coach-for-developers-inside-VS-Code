@@ -18,7 +18,10 @@ export default async function RecruiterJobApplicantsPage(props: { params: Promis
   if (!membership) redirect("/recruiter");
 
   const { id } = await props.params;
-  const job = await prisma.job.findUnique({ where: { id }, select: { id: true, companyId: true } });
+  const job = await prisma.job.findUnique({
+    where: { id },
+    select: { id: true, companyId: true },
+  });
   if (!job || job.companyId !== membership.companyId) notFound();
 
   return <JobApplicants jobId={job.id} />;

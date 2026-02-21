@@ -1,0 +1,16 @@
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: sploink
+    ports:
+      - "5432:5432"
+    volumes:
+      - sploink_pg:/var/lib/postgresql/data
+
+volumes:
+  sploink_pg:
+

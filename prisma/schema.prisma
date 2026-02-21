@@ -62,6 +62,7 @@ model Company {
   candidates Candidate[]
   jobs      Job[]
   applications Application[]
+  resumes   ResumeDocument[]
 }
 
 model CompanyMember {
@@ -110,6 +111,7 @@ model Job {
 
   company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
   applications Application[]
+  resumes     ResumeDocument[]
 
   @@index([companyId, active])
   @@index([active, updatedAt])
@@ -130,12 +132,40 @@ model Application {
   company   Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
   job       Job              @relation(fields: [jobId], references: [id], onDelete: Cascade)
   user      User?            @relation(fields: [userId], references: [id], onDelete: SetNull)
+  resumes   ResumeDocument[]
 
   @@unique([jobId, userId])
   @@index([companyId, stage])
   @@index([jobId, stage])
   @@index([companyId, updatedAt])
   @@index([userId, updatedAt])
+}
+
+model ResumeDocument {
+  id               String   @id @default(cuid())
+  companyId         String
+  jobId             String
+  applicationId     String
+
+  blobPathname      String
+  blobUrl           String
+  blobDownloadUrl   String
+  originalFilename  String
+  contentType       String
+  sizeBytes         Int
+
+  extractedText     Json?
+  highlights        Json?
+
+  createdAt         DateTime @default(now())
+
+  company          Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  job              Job         @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  application      Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([applicationId, createdAt])
+  @@index([jobId, createdAt])
+  @@index([companyId, createdAt])
 }
 
 model Account {

@@ -24,10 +24,16 @@ export async function generateMetadata(props: {
   const uParam = typeof searchParams.u === "string" ? searchParams.u : undefined;
   if (!uParam) return {};
 
-  const snap = await prisma.snapshot.findFirst({
-    where: { username: uParam },
-    orderBy: { computedAt: "desc" },
-  });
+  const snap = await (async () => {
+    try {
+      return await prisma.snapshot.findFirst({
+        where: { username: uParam },
+        orderBy: { computedAt: "desc" },
+      });
+    } catch {
+      return null;
+    }
+  })();
   if (!snap) return {};
 
   const metrics = snap.metrics as unknown as {
@@ -75,10 +81,50 @@ export default async function Home(props: { searchParams?: Promise<Record<string
   const username = uParam ?? login ?? null;
 
   if (username) {
-    const snap = await prisma.snapshot.findFirst({
-      where: { username },
-      orderBy: { computedAt: "desc" },
-    });
+    const snap = await (async () => {
+      try {
+        return await prisma.snapshot.findFirst({
+          where: { username },
+          orderBy: { computedAt: "desc" },
+        });
+      } catch {
+        return "db_error" as const;
+      }
+    })();
+    if (snap === "db_error") {
+      return (
+        <div className="min-h-screen bg-black text-white">
+          <div className="pointer-events-none fixed inset-0 opacity-[0.22] [background-image:linear-gradient(to_right,rgba(255,255,255,0.06)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.06)_1px,transparent_1px)] [background-size:48px_48px]" />
+
+          <main className="relative mx-auto flex min-h-screen w-full max-w-4xl flex-col justify-center px-6 py-20">
+            <div className="text-xs font-semibold tracking-widest text-white/55">DEVPULSE / SPLOINK</div>
+            <h1 className="mt-6 text-4xl font-semibold tracking-tight md:text-5xl">
+              Database not connected.
+            </h1>
+            <p className="mt-4 max-w-xl text-base leading-7 text-white/65">
+              Your app is configured to use Postgres, but your local database isn&apos;t reachable. Set{" "}
+              <span className="font-mono text-white/80">DATABASE_URL</span> to a reachable Postgres instance (e.g.
+              Neon) or start Postgres locally.
+            </p>
+
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
+              <Link
+                href="/"
+                className="inline-flex items-center justify-center rounded-full bg-white px-5 py-2 text-sm font-semibold text-black hover:bg-zinc-200"
+              >
+                Back to home
+              </Link>
+              <Link
+                href="/recruiter"
+                className="inline-flex items-center justify-center rounded-full border border-white/15 bg-white/5 px-5 py-2 text-sm font-medium text-white hover:border-white/30 hover:bg-white/10"
+              >
+                Recruiter →
+              </Link>
+            </div>
+          </main>
+        </div>
+      );
+    }
     if (!snap) {
       const gh = `https://github.com/${encodeURIComponent(username)}`;
       const isSelf =
