@@ -81,6 +81,9 @@ export default async function Home(props: { searchParams?: Promise<Record<string
     });
     if (!snap) {
       const gh = `https://github.com/${encodeURIComponent(username)}`;
+      const isSelf =
+        Boolean(session && login) &&
+        login!.toLowerCase() === username.toLowerCase();
       return (
         <div className="min-h-screen bg-black text-white">
           <div className="pointer-events-none fixed inset-0 opacity-[0.22] [background-image:linear-gradient(to_right,rgba(255,255,255,0.06)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.06)_1px,transparent_1px)] [background-size:48px_48px]" />
@@ -125,6 +128,7 @@ export default async function Home(props: { searchParams?: Promise<Record<string
               >
                 View GitHub →
               </a>
+              {isSelf ? <SyncButton /> : null}
               <Link
                 href="/"
                 className="inline-flex items-center justify-center rounded-full border border-white/15 bg-white/5 px-5 py-2 text-sm font-medium text-white hover:border-white/30 hover:bg-white/10"
@@ -142,8 +146,16 @@ export default async function Home(props: { searchParams?: Promise<Record<string
             <div className="mt-8 max-w-xl rounded-2xl border border-white/12 bg-white/[0.03] p-5 text-sm text-white/70">
               <div className="text-xs font-semibold tracking-widest text-white/55">HOW TO GENERATE</div>
               <div className="mt-2">
-                If this is your username, connect GitHub on the homepage and click{" "}
-                <span className="font-semibold text-white/80">Generate / Update card</span>.
+                {isSelf ? (
+                  <>
+                    Click <span className="font-semibold text-white/80">Generate / Update card</span> above.
+                  </>
+                ) : (
+                  <>
+                    If this is your username, connect GitHub on the homepage and click{" "}
+                    <span className="font-semibold text-white/80">Generate / Update card</span>.
+                  </>
+                )}
               </div>
             </div>
           </main>
