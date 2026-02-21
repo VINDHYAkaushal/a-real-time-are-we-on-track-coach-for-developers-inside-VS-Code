@@ -31,6 +31,7 @@ export const authOptions: NextAuthOptions = {
     async session({ session, token }) {
       if (token.accessToken) session.accessToken = token.accessToken as string;
       if (token.githubLogin) session.githubLogin = token.githubLogin as string;
+      if (session.user && token.sub) (session.user as { id?: string }).id = token.sub;
       return session;
     },
   },

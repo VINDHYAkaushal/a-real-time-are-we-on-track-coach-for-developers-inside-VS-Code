@@ -21,9 +21,69 @@ model User {
   accounts      Account[]
   sessions      Session[]
   snapshots     Snapshot[]
+  companyMemberships CompanyMember[]
 
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
+}
+
+enum CompanyRole {
+  admin
+  member
+}
+
+enum CandidateStage {
+  inbox
+  reviewing
+  shortlist
+  interview
+  offer
+  reject
+}
+
+model Company {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  members   CompanyMember[]
+  candidates Candidate[]
+}
+
+model CompanyMember {
+  id        String      @id @default(cuid())
+  companyId String
+  userId    String
+  role      CompanyRole @default(admin)
+  createdAt DateTime    @default(now())
+
+  company   Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, userId])
+  @@index([userId])
+}
+
+model Candidate {
+  id              String         @id @default(cuid())
+  companyId       String
+  username        String
+  stage           CandidateStage @default(inbox)
+  source          String
+  notes           String?
+  tags            Json?
+  latestSnapshotId String?
+  addedByUserId   String?
+  addedAt         DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  company         Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  latestSnapshot  Snapshot?      @relation("CandidateLatestSnapshot", fields: [latestSnapshotId], references: [id], onDelete: SetNull)
+
+  @@unique([companyId, username])
+  @@index([companyId, stage])
 }
 
 model Account {
@@ -80,6 +140,7 @@ model Snapshot {
   version       Int      @default(1)
 
   user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  candidatesAsLatest Candidate[] @relation("CandidateLatestSnapshot")
 
   @@index([username, computedAt])
 }

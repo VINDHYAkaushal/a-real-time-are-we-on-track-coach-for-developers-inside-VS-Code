@@ -6,6 +6,8 @@ const RESERVED_EXACT = new Set([
   "/favicon.ico",
   "/robots.txt",
   "/sitemap.xml",
+  "/recruiter",
+  "/c",
 ]);
 
 export function proxy(req: NextRequest) {

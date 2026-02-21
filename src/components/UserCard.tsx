@@ -2,6 +2,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { headers } from "next/headers";
 
+import { SignOutButton } from "@/components/AuthControls";
 import { Heatmap } from "@/components/Heatmap";
 import { ShareBar } from "@/components/ShareBar";
 
@@ -75,6 +76,15 @@ export async function UserCard(props: {
 
       <main className={["relative mx-auto w-full max-w-3xl px-6", props.embed ? "py-8" : "py-14"].join(" ")}>
         <header className="flex flex-col gap-6">
+          {!props.embed && props.showOwnerControls ? (
+            <div className="flex items-center justify-between">
+              <Link className="text-xs font-semibold tracking-widest text-white/55 hover:text-white" href="/">
+                ← Landing
+              </Link>
+              <SignOutButton />
+            </div>
+          ) : null}
+
           <div className="flex items-center gap-4">
             <div className="h-14 w-14 overflow-hidden rounded-full border border-white/15 bg-white/5">
               {profile?.avatarUrl ? (

@@ -1,0 +1,341 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+
+type CompanyInfo = { id: string; name: string; slug: string; role: string };
+type Candidate = {
+  id: string;
+  username: string;
+  stage: string;
+  source: string;
+  updatedAt: string;
+  addedAt: string;
+  snapshot: null | {
+    computedAt: string;
+    buildScore: number;
+    subScores: unknown;
+    languageMix: unknown;
+  };
+};
+
+const STAGES = [
+  "inbox",
+  "reviewing",
+  "shortlist",
+  "interview",
+  "offer",
+  "reject",
+] as const;
+
+export function RecruiterDashboard(props: { company: CompanyInfo }) {
+  const [stage, setStage] = useState<string>("inbox");
+  const [q, setQ] = useState("");
+  const [rows, setRows] = useState<Candidate[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const [usernameOrUrl, setUsernameOrUrl] = useState("");
+  const [addState, setAddState] = useState<"idle" | "adding" | "error">("idle");
+
+  const [stats, setStats] = useState<null | {
+    stages: Record<string, number>;
+    topLanguages: { name: string; count: number }[];
+  }>(null);
+  const [question, setQuestion] = useState("");
+  const [answer, setAnswer] = useState<string | null>(null);
+  const [askState, setAskState] = useState<"idle" | "asking" | "error">("idle");
+
+  async function load() {
+    setLoading(true);
+    const res = await fetch(`/api/company/candidates?stage=${encodeURIComponent(stage)}&q=${encodeURIComponent(q)}`);
+    const json = await res.json();
+    setRows(Array.isArray(json) ? (json as Candidate[]) : []);
+    setLoading(false);
+  }
+
+  async function loadStats() {
+    const res = await fetch("/api/company/stats");
+    const json = await res.json();
+    setStats(
+      json && typeof json === "object"
+        ? (json as { stages: Record<string, number>; topLanguages: { name: string; count: number }[] })
+        : null,
+    );
+  }
+
+  useEffect(() => {
+    void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stage]);
+
+  useEffect(() => {
+    const t = setTimeout(() => void load(), 250);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q]);
+
+  useEffect(() => {
+    void loadStats();
+  }, []);
+
+  const intakeUrl = useMemo(() => `/c/${props.company.slug}`, [props.company.slug]);
+
+  return (
+    <div className="min-h-screen bg-black text-white">
+      <div className="pointer-events-none fixed inset-0 opacity-[0.22] [background-image:linear-gradient(to_right,rgba(255,255,255,0.06)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.06)_1px,transparent_1px)] [background-size:48px_48px]" />
+
+      <main className="relative mx-auto w-full max-w-6xl px-6 py-12">
+        <div className="flex flex-col gap-8">
+          <header className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+            <div>
+              <div className="text-xs font-semibold tracking-widest text-white/55">RECRUITER</div>
+              <h1 className="mt-2 text-3xl font-semibold tracking-tight">
+                {props.company.name}
+              </h1>
+              <div className="mt-2 text-sm text-white/60">
+                Public intake: <span className="text-white/80">{intakeUrl}</span>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <input
+                value={usernameOrUrl}
+                onChange={(e) => setUsernameOrUrl(e.target.value)}
+                placeholder="Add candidate: username or link"
+                className="w-full rounded-full border border-white/12 bg-black/40 px-4 py-2 text-sm text-white placeholder:text-white/35 focus:outline-none focus:ring-2 focus:ring-white/20 sm:w-[340px]"
+              />
+              <button
+                type="button"
+                disabled={addState === "adding" || !usernameOrUrl.trim()}
+                className="inline-flex items-center justify-center rounded-full bg-white px-5 py-2 text-sm font-semibold text-black hover:bg-zinc-200 disabled:opacity-60"
+                onClick={async () => {
+                  try {
+                    setAddState("adding");
+                    const res = await fetch("/api/company/candidates", {
+                      method: "POST",
+                      headers: { "content-type": "application/json" },
+                      body: JSON.stringify({ usernameOrUrl }),
+                    });
+                    const json = await res.json();
+                    if (!res.ok) throw new Error(json?.error ?? "Failed");
+                    setUsernameOrUrl("");
+                    setAddState("idle");
+                    await load();
+                    await loadStats();
+                  } catch {
+                    setAddState("error");
+                    setTimeout(() => setAddState("idle"), 1000);
+                  }
+                }}
+              >
+                {addState === "adding" ? "Adding…" : addState === "error" ? "Failed" : "Add"}
+              </button>
+            </div>
+          </header>
+
+          <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            <div className="lg:col-span-8">
+              <div className="flex flex-col gap-4 rounded-2xl border border-white/12 bg-white/[0.03] p-5">
+                <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                  <div className="flex flex-wrap gap-2">
+                    {STAGES.map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        className={[
+                          "rounded-full border px-3 py-1 text-xs font-semibold tracking-wide",
+                          stage === s
+                            ? "border-white/30 bg-white/10 text-white"
+                            : "border-white/12 bg-white/5 text-white/70 hover:border-white/25 hover:bg-white/10",
+                        ].join(" ")}
+                        onClick={() => setStage(s)}
+                      >
+                        {s.toUpperCase()}
+                      </button>
+                    ))}
+                  </div>
+
+                  <input
+                    value={q}
+                    onChange={(e) => setQ(e.target.value)}
+                    placeholder="Search username / notes"
+                    className="w-full rounded-full border border-white/12 bg-black/40 px-4 py-2 text-sm text-white placeholder:text-white/35 focus:outline-none focus:ring-2 focus:ring-white/20 md:w-[280px]"
+                  />
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="min-w-full text-sm">
+                    <thead className="text-left text-xs font-semibold tracking-widest text-white/55">
+                      <tr>
+                        <th className="py-2 pr-4">CANDIDATE</th>
+                        <th className="py-2 pr-4">SCORE</th>
+                        <th className="py-2 pr-4">TOP LANGS</th>
+                        <th className="py-2 pr-4">UPDATED</th>
+                        <th className="py-2 pr-2">STAGE</th>
+                      </tr>
+                    </thead>
+                    <tbody className="text-white/85">
+                      {loading ? (
+                        <tr>
+                          <td className="py-4 text-white/60" colSpan={5}>
+                            Loading…
+                          </td>
+                        </tr>
+                      ) : rows.length ? (
+                        rows.map((r) => {
+                          const mix = r.snapshot?.languageMix as unknown;
+                          const langs =
+                            Array.isArray(mix) ? (mix as { name: string }[]).slice(0, 3).map((x) => x.name) : [];
+                          const score = r.snapshot?.buildScore ?? null;
+                          return (
+                            <tr key={r.id} className="border-t border-white/10">
+                              <td className="py-3 pr-4">
+                                <a
+                                  className="font-semibold text-white hover:text-white/80"
+                                  href={`/${r.username}`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                >
+                                  {r.username}
+                                </a>
+                                <div className="mt-1 text-xs text-white/45">{r.source}</div>
+                              </td>
+                              <td className="py-3 pr-4">
+                                {score === null ? (
+                                  <span className="text-white/45">pending</span>
+                                ) : (
+                                  <span className="font-semibold">{score}</span>
+                                )}
+                              </td>
+                              <td className="py-3 pr-4 text-white/65">
+                                {langs.length ? langs.join(", ") : "—"}
+                              </td>
+                              <td className="py-3 pr-4 text-white/55">
+                                {new Date(r.updatedAt).toLocaleDateString()}
+                              </td>
+                              <td className="py-3 pr-2">
+                                <select
+                                  className="rounded-full border border-white/12 bg-black/40 px-3 py-1 text-xs font-semibold text-white/85"
+                                  value={r.stage}
+                                  onChange={async (e) => {
+                                    const next = e.target.value;
+                                    await fetch(`/api/company/candidates/${r.id}/stage`, {
+                                      method: "PATCH",
+                                      headers: { "content-type": "application/json" },
+                                      body: JSON.stringify({ stage: next }),
+                                    });
+                                    await load();
+                                    await loadStats();
+                                  }}
+                                >
+                                  {STAGES.map((s) => (
+                                    <option key={s} value={s}>
+                                      {s}
+                                    </option>
+                                  ))}
+                                </select>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      ) : (
+                        <tr>
+                          <td className="py-6 text-white/60" colSpan={5}>
+                            No candidates in this stage yet.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <div className="lg:col-span-4">
+              <div className="flex flex-col gap-6">
+                <div className="rounded-2xl border border-white/12 bg-white/[0.03] p-5">
+                  <div className="text-xs font-semibold tracking-widest text-white/55">INSIGHTS</div>
+                  <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
+                    {STAGES.map((s) => (
+                      <div key={s} className="rounded-xl border border-white/10 bg-black/30 p-3">
+                        <div className="text-[11px] font-semibold tracking-widest text-white/55">
+                          {s.toUpperCase()}
+                        </div>
+                        <div className="mt-1 text-xl font-semibold">
+                          {stats?.stages?.[s] ?? 0}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="mt-6 text-xs font-semibold tracking-widest text-white/55">
+                    TOP LANGUAGES
+                  </div>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {(stats?.topLanguages ?? []).slice(0, 8).map((x) => (
+                      <span
+                        key={x.name}
+                        className="rounded-full border border-white/12 bg-white/5 px-3 py-1 text-xs text-white/75"
+                      >
+                        {x.name} · {x.count}
+                      </span>
+                    ))}
+                    {!stats?.topLanguages?.length ? (
+                      <span className="text-sm text-white/45">—</span>
+                    ) : null}
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border border-white/12 bg-white/[0.03] p-5">
+                  <div className="text-xs font-semibold tracking-widest text-white/55">ASK</div>
+                  <div className="mt-3 text-sm text-white/65">
+                    Ask for a summary of your pool. (LLM optional; returns computed stats if no API key.)
+                  </div>
+                  <textarea
+                    value={question}
+                    onChange={(e) => setQuestion(e.target.value)}
+                    placeholder="Who are the most consistent candidates in shortlist? Summarize top stacks."
+                    className="mt-4 h-24 w-full resize-none rounded-2xl border border-white/12 bg-black/40 p-4 text-sm text-white placeholder:text-white/35 focus:outline-none focus:ring-2 focus:ring-white/20"
+                  />
+                  <div className="mt-3 flex items-center gap-3">
+                    <button
+                      type="button"
+                      disabled={askState === "asking" || !question.trim()}
+                      className="inline-flex items-center justify-center rounded-full bg-white px-5 py-2 text-sm font-semibold text-black hover:bg-zinc-200 disabled:opacity-60"
+                      onClick={async () => {
+                        try {
+                          setAskState("asking");
+                          setAnswer(null);
+                          const res = await fetch("/api/company/llm", {
+                            method: "POST",
+                            headers: { "content-type": "application/json" },
+                            body: JSON.stringify({ question }),
+                          });
+                          const json = await res.json();
+                          if (!res.ok) throw new Error(json?.error ?? "Failed");
+                          setAnswer(json.answer ?? null);
+                          setAskState("idle");
+                        } catch {
+                          setAskState("error");
+                          setTimeout(() => setAskState("idle"), 1200);
+                        }
+                      }}
+                    >
+                      {askState === "asking" ? "Thinking…" : askState === "error" ? "Failed" : "Ask"}
+                    </button>
+                  </div>
+
+                  {answer ? (
+                    <div className="mt-4 whitespace-pre-wrap rounded-2xl border border-white/10 bg-black/30 p-4 text-sm text-white/75">
+                      {answer}
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+  );
+}
+

@@ -1,6 +1,7 @@
 import { getServerSession } from "next-auth";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
+import Link from "next/link";
 
 import { authOptions } from "@/lib/auth";
 import { SignInButton, SignOutButton } from "@/components/AuthControls";
@@ -99,22 +100,40 @@ export default async function Home(props: { searchParams?: Promise<Record<string
     <div className="min-h-screen bg-black text-white">
       <div className="pointer-events-none fixed inset-0 opacity-[0.22] [background-image:linear-gradient(to_right,rgba(255,255,255,0.06)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.06)_1px,transparent_1px)] [background-size:48px_48px]" />
 
-      <main className="relative mx-auto flex min-h-screen w-full max-w-4xl flex-col justify-center px-6 py-20">
-        <div className="flex flex-col gap-6">
-          <div className="text-xs font-semibold tracking-widest text-white/55">
-            DEVPULSE / SPLOINK
+      <main className="relative mx-auto flex min-h-screen w-full max-w-6xl flex-col px-6 py-14">
+        <header className="flex items-center justify-between">
+          <div className="text-xs font-semibold tracking-widest text-white/55">DEVPULSE / SPLOINK</div>
+
+          <div className="flex items-center gap-2 rounded-full border border-white/12 bg-white/[0.03] p-1 text-xs font-semibold">
+            <Link
+              href="/"
+              className="rounded-full bg-white/10 px-3 py-1 text-white hover:bg-white/15"
+            >
+              Builder
+            </Link>
+            <Link
+              href="/recruiter"
+              className="rounded-full px-3 py-1 text-white/70 hover:bg-white/10 hover:text-white"
+            >
+              Recruiter
+            </Link>
           </div>
-          <h1 className="text-4xl font-semibold tracking-tight md:text-5xl">
-            A verified builder card.
-            <br />
-            <span className="text-white/60">More honest than a resume.</span>
-          </h1>
-          <p className="max-w-xl text-base leading-7 text-white/65">
-            Connect GitHub, generate a one-page monochrome card, and drop the link on your resume.
-          </p>
+        </header>
+
+        <div className="mt-14 grid flex-1 grid-cols-1 items-center gap-10 lg:grid-cols-12">
+          <div className="lg:col-span-7">
+            <h1 className="text-4xl font-semibold tracking-tight md:text-5xl">
+              One link on your resume.
+              <br />
+              <span className="text-white/60">Verified builder signal in seconds.</span>
+            </h1>
+            <p className="mt-5 max-w-xl text-base leading-7 text-white/65">
+              DevPulse turns GitHub telemetry into a monochrome, shareable card (BuildScore + subscores + artifacts).
+              Recruiters get a company-wide pool and triage.
+            </p>
 
           {error ? (
-            <div className="max-w-xl rounded-2xl border border-white/12 bg-white/[0.03] px-5 py-4 text-sm text-white/70">
+            <div className="mt-6 max-w-xl rounded-2xl border border-white/12 bg-white/[0.03] px-5 py-4 text-sm text-white/70">
               <div className="text-xs font-semibold tracking-widest text-white/55">AUTH ERROR</div>
               <div className="mt-2">
                 GitHub sign-in failed (<span className="font-semibold text-white/80">{error}</span>). Check{" "}
@@ -125,37 +144,82 @@ export default async function Home(props: { searchParams?: Promise<Record<string
             </div>
           ) : null}
 
-          <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-center">
-            {!session ? (
-              <SignInButton />
-            ) : (
-              <>
-                <SyncButton />
-                <SignOutButton />
-              </>
-            )}
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
+              {!session ? (
+                <SignInButton />
+              ) : (
+                <>
+                  <SyncButton />
+                  <SignOutButton />
+                </>
+              )}
+              <Link
+                href="/recruiter"
+                className="inline-flex items-center justify-center rounded-full border border-white/15 bg-white/5 px-5 py-2 text-sm font-medium text-white hover:border-white/30 hover:bg-white/10"
+              >
+                Recruiter workspace →
+              </Link>
+            </div>
+
+            <div className="mt-10 grid grid-cols-1 gap-4 md:grid-cols-3">
+              <div className="rounded-2xl border border-white/12 bg-white/[0.03] p-5">
+                <div className="text-xs font-semibold tracking-widest text-white/55">BUILD</div>
+                <div className="mt-2 text-sm text-white/70">BuildScore (0–1000) + transparent subscores.</div>
+              </div>
+              <div className="rounded-2xl border border-white/12 bg-white/[0.03] p-5">
+                <div className="text-xs font-semibold tracking-widest text-white/55">PROVE</div>
+                <div className="mt-2 text-sm text-white/70">Verified signals: consistency, artifacts, language fingerprint.</div>
+              </div>
+              <div className="rounded-2xl border border-white/12 bg-white/[0.03] p-5">
+                <div className="text-xs font-semibold tracking-widest text-white/55">SHARE</div>
+                <div className="mt-2 text-sm text-white/70">One page. One link. Built for resumes.</div>
+              </div>
+            </div>
           </div>
 
-          <div className="mt-10 grid grid-cols-1 gap-4 md:grid-cols-3">
-            <div className="rounded-2xl border border-white/12 bg-white/[0.03] p-5">
-              <div className="text-xs font-semibold tracking-widest text-white/55">BUILD</div>
-              <div className="mt-2 text-sm text-white/70">
-                BuildScore (0–1000) + transparent subscores.
+          <aside className="lg:col-span-5">
+            <div className="grid grid-cols-1 gap-4">
+              <div className="rounded-2xl border border-white/12 bg-white/[0.03] p-6">
+                <div className="text-xs font-semibold tracking-widest text-white/55">FOR BUILDERS</div>
+                <div className="mt-3 text-2xl font-semibold tracking-tight">Generate your card.</div>
+                <div className="mt-2 text-sm leading-6 text-white/65">
+                  Connect GitHub → sync → share <span className="text-white/80">devpulse.io/username</span> on your resume.
+                </div>
+                <div className="mt-5 flex items-center gap-3">
+                  {!session ? (
+                    <SignInButton />
+                  ) : (
+                    <SyncButton />
+                  )}
+                  {session?.githubLogin ? (
+                    <Link
+                      href={`/${encodeURIComponent(session.githubLogin)}`}
+                      className="text-sm font-semibold text-white/70 hover:text-white"
+                    >
+                      View my card →
+                    </Link>
+                  ) : null}
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-white/12 bg-white/[0.03] p-6">
+                <div className="text-xs font-semibold tracking-widest text-white/55">FOR RECRUITERS</div>
+                <div className="mt-3 text-2xl font-semibold tracking-tight">Collate and triage.</div>
+                <div className="mt-2 text-sm leading-6 text-white/65">
+                  Create a workspace → get a public intake link → stage candidates in a company-wide pool.
+                </div>
+                <div className="mt-5 flex items-center gap-3">
+                  <Link
+                    href="/recruiter"
+                    className="inline-flex items-center justify-center rounded-full bg-white px-5 py-2 text-sm font-semibold text-black hover:bg-zinc-200"
+                  >
+                    Open recruiter →
+                  </Link>
+                  <div className="text-xs text-white/45">Public intake lives at <span className="text-white/70">/c/&lt;company&gt;</span></div>
+                </div>
               </div>
             </div>
-            <div className="rounded-2xl border border-white/12 bg-white/[0.03] p-5">
-              <div className="text-xs font-semibold tracking-widest text-white/55">PROVE</div>
-              <div className="mt-2 text-sm text-white/70">
-                Verified signals: consistency, artifacts, language fingerprint.
-              </div>
-            </div>
-            <div className="rounded-2xl border border-white/12 bg-white/[0.03] p-5">
-              <div className="text-xs font-semibold tracking-widest text-white/55">SHARE</div>
-              <div className="mt-2 text-sm text-white/70">
-                One page. One link. Built for resumes.
-              </div>
-            </div>
-          </div>
+          </aside>
         </div>
       </main>
     </div>
