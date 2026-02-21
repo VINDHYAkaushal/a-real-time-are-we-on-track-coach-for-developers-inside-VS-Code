@@ -78,7 +78,77 @@ export default async function Home(props: { searchParams?: Promise<Record<string
       where: { username },
       orderBy: { computedAt: "desc" },
     });
-    if (!snap) notFound();
+    if (!snap) {
+      const gh = `https://github.com/${encodeURIComponent(username)}`;
+      return (
+        <div className="min-h-screen bg-black text-white">
+          <div className="pointer-events-none fixed inset-0 opacity-[0.22] [background-image:linear-gradient(to_right,rgba(255,255,255,0.06)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.06)_1px,transparent_1px)] [background-size:48px_48px]" />
+
+          <main className="relative mx-auto flex min-h-screen w-full max-w-4xl flex-col justify-center px-6 py-20">
+            <header className="flex items-center justify-between">
+              <div className="text-xs font-semibold tracking-widest text-white/55">DEVPULSE / SPLOINK</div>
+              <div className="flex items-center gap-2 rounded-full border border-white/12 bg-white/[0.03] p-1 text-xs font-semibold">
+                <Link href="/" className="rounded-full px-3 py-1 text-white/70 hover:bg-white/10 hover:text-white">
+                  Builder
+                </Link>
+                <Link
+                  href="/jobs"
+                  className="rounded-full px-3 py-1 text-white/70 hover:bg-white/10 hover:text-white"
+                >
+                  Marketplace
+                </Link>
+                <Link
+                  href="/recruiter"
+                  className="rounded-full px-3 py-1 text-white/70 hover:bg-white/10 hover:text-white"
+                >
+                  Recruiter
+                </Link>
+              </div>
+            </header>
+
+            <h1 className="mt-10 text-4xl font-semibold tracking-tight md:text-5xl">
+              {username}
+              <br />
+              <span className="text-white/60">Card not generated yet.</span>
+            </h1>
+            <p className="mt-4 max-w-xl text-base leading-7 text-white/65">
+              This user hasn&apos;t created a DevPulse snapshot yet, so there&apos;s no BuildScore card to show.
+            </p>
+
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
+              <a
+                href={gh}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center justify-center rounded-full bg-white px-5 py-2 text-sm font-semibold text-black hover:bg-zinc-200"
+              >
+                View GitHub →
+              </a>
+              <Link
+                href="/"
+                className="inline-flex items-center justify-center rounded-full border border-white/15 bg-white/5 px-5 py-2 text-sm font-medium text-white hover:border-white/30 hover:bg-white/10"
+              >
+                Back to home
+              </Link>
+              <Link
+                href="/jobs"
+                className="inline-flex items-center justify-center rounded-full border border-white/15 bg-white/5 px-5 py-2 text-sm font-medium text-white hover:border-white/30 hover:bg-white/10"
+              >
+                Browse jobs →
+              </Link>
+            </div>
+
+            <div className="mt-8 max-w-xl rounded-2xl border border-white/12 bg-white/[0.03] p-5 text-sm text-white/70">
+              <div className="text-xs font-semibold tracking-widest text-white/55">HOW TO GENERATE</div>
+              <div className="mt-2">
+                If this is your username, connect GitHub on the homepage and click{" "}
+                <span className="font-semibold text-white/80">Generate / Update card</span>.
+              </div>
+            </div>
+          </main>
+        </div>
+      );
+    }
 
     return (
       <UserCard
@@ -110,6 +180,12 @@ export default async function Home(props: { searchParams?: Promise<Record<string
               className="rounded-full bg-white/10 px-3 py-1 text-white hover:bg-white/15"
             >
               Builder
+            </Link>
+            <Link
+              href="/jobs"
+              className="rounded-full px-3 py-1 text-white/70 hover:bg-white/10 hover:text-white"
+            >
+              Marketplace
             </Link>
             <Link
               href="/recruiter"
@@ -158,6 +234,12 @@ export default async function Home(props: { searchParams?: Promise<Record<string
                 className="inline-flex items-center justify-center rounded-full border border-white/15 bg-white/5 px-5 py-2 text-sm font-medium text-white hover:border-white/30 hover:bg-white/10"
               >
                 Recruiter workspace →
+              </Link>
+              <Link
+                href="/jobs"
+                className="inline-flex items-center justify-center rounded-full border border-white/15 bg-white/5 px-5 py-2 text-sm font-medium text-white hover:border-white/30 hover:bg-white/10"
+              >
+                Browse jobs →
               </Link>
             </div>
 

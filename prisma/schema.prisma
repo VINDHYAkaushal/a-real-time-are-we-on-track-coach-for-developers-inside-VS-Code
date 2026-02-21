@@ -41,6 +41,15 @@ enum CandidateStage {
   reject
 }
 
+enum ApplicationStage {
+  inbox
+  reviewing
+  shortlist
+  interview
+  offer
+  reject
+}
+
 model Company {
   id        String   @id @default(cuid())
   name      String
@@ -50,6 +59,8 @@ model Company {
 
   members   CompanyMember[]
   candidates Candidate[]
+  jobs      Job[]
+  applications Application[]
 }
 
 model CompanyMember {
@@ -84,6 +95,43 @@ model Candidate {
 
   @@unique([companyId, username])
   @@index([companyId, stage])
+}
+
+model Job {
+  id          String   @id @default(cuid())
+  companyId   String
+  title       String
+  location    String?
+  description String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  applications Application[]
+
+  @@index([companyId, active])
+  @@index([active, updatedAt])
+}
+
+model Application {
+  id        String           @id @default(cuid())
+  companyId String
+  jobId     String
+  username  String
+  stage     ApplicationStage @default(inbox)
+  email     String?
+  note      String?
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  company   Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  job       Job              @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@unique([jobId, username])
+  @@index([companyId, stage])
+  @@index([jobId, stage])
+  @@index([companyId, updatedAt])
 }
 
 model Account {

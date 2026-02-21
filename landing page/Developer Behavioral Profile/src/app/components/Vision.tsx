@@ -13,7 +13,7 @@ export function Vision() {
           </div>
           
           <p className="text-gray-600 max-w-2xl">
-            That's it.
+            That&apos;s it.
           </p>
         </div>
       </div>

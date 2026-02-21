@@ -33,7 +33,7 @@ export function Hero() {
                 <span>Create My Builder Card</span>
               </button>
               <button className="group relative inline-flex items-center justify-center gap-3 bg-transparent text-white border border-gray-700 px-8 py-4 rounded-lg font-medium hover:border-gray-500 transition-colors">
-                <span>I'm a Recruiter</span>
+                <span>I&apos;m a Recruiter</span>
               </button>
             </div>
             <p className="text-sm text-gray-500 mt-3">Sign in with GitHub</p>

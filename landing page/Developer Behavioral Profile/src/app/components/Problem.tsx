@@ -8,7 +8,7 @@ export function Problem() {
             <br />
             GitHub is raw.
             <br />
-            Recruiters don't have time.
+            Recruiters don&apos;t have time.
           </h3>
           
           <p className="text-xl text-gray-400 max-w-2xl">
