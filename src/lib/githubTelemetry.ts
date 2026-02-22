@@ -169,7 +169,7 @@ export async function fetchGitHubTelemetry(params: {
 
         repositories(
           first: 60
-          ownerAffiliations: OWNER
+          ownerAffiliations: [OWNER, ORGANIZATION_MEMBER, COLLABORATOR]
           orderBy: { field: PUSHED_AT, direction: DESC }
         ) {
           nodes {

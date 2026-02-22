@@ -17,8 +17,9 @@ export const authOptions: NextAuthOptions = {
     GitHubProvider({
       clientId: process.env.GITHUB_CLIENT_ID ?? "",
       clientSecret: process.env.GITHUB_CLIENT_SECRET ?? "",
-      // Keep scopes minimal; we primarily use public data + higher rate limits.
-      authorization: { params: { scope: "read:user user:email" } },
+      // Needed for privacy-safe aggregate metrics that include private repos.
+      // NOTE: Users must re-consent (sign out/in, sometimes revoke the OAuth app) for scope changes to apply.
+      authorization: { params: { scope: "read:user user:email repo read:org" } },
     }),
   ],
   callbacks: {

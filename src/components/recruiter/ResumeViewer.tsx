@@ -315,7 +315,7 @@ export function ResumeViewer(props: { jobId: string }) {
         // If we have a text layer, annotate claim-like lines with subtle checks / warnings.
         if (textLayer.isConnected && analysisClaims.length) {
           // Group spans by line (Y position), then match claims by keyword overlap.
-        const spans = Array.from(textLayer.querySelectorAll("span")).filter(
+          const spans = Array.from(textLayer.querySelectorAll("span")).filter(
             (el) => (el as HTMLElement).innerText && (el as HTMLElement).offsetParent,
           ) as HTMLElement[];
 
@@ -353,23 +353,43 @@ export function ResumeViewer(props: { jobId: string }) {
                 ? "rgba(148, 163, 184, 0.7)"
                 : "rgba(34, 197, 94, 0.55)";
 
-            for (const s of line.spans) {
-              if (isInvalid) {
-                s.style.borderBottom = "2px dotted rgba(245, 158, 11, 0.9)";
-                s.style.boxShadow = "inset 0 -2px 0 rgba(245, 158, 11, 0.22)";
-                s.style.cursor = "pointer";
-                s.style.pointerEvents = "auto";
-                s.dataset.claimId = match.id;
-              } else if (isUnknown) {
-                // Make "unverified" visible enough to discover, but still subtle.
-                s.style.borderBottom = "2px dotted rgba(148, 163, 184, 0.9)";
-                s.style.boxShadow = "inset 0 -2px 0 rgba(148, 163, 184, 0.18)";
-                s.style.cursor = "pointer";
-                s.style.pointerEvents = "auto";
-                s.dataset.claimId = match.id;
-              } else {
-                // Keep valid claims subtle: no underline or cursor changes.
-              }
+            // Render a single continuous underline overlay for the line.
+            // Styling PDF.js spans can be hard to notice due to transforms/fragmentation.
+            if (isInvalid || isUnknown) {
+              const rects = line.spans.map((s) => s.getBoundingClientRect());
+              const left = Math.min(...rects.map((r) => r.left)) - pageRect.left;
+              const right = Math.max(...rects.map((r) => r.right)) - pageRect.left;
+              const bottom = Math.max(...rects.map((r) => r.bottom)) - pageRect.top;
+              const width = Math.max(1, right - left);
+
+              const underline = document.createElement("div");
+              underline.setAttribute("aria-hidden", "true");
+              underline.style.position = "absolute";
+              underline.style.left = `${Math.max(0, left)}px`;
+              underline.style.top = `${Math.max(0, bottom - 2)}px`;
+              underline.style.width = `${width}px`;
+              underline.style.height = "0px";
+              underline.style.borderBottom = isInvalid
+                ? "2px dotted rgba(245, 158, 11, 0.95)"
+                : "2px dotted rgba(148, 163, 184, 0.95)";
+              underline.style.boxShadow = isInvalid
+                ? "0 1px 0 rgba(245, 158, 11, 0.22)"
+                : "0 1px 0 rgba(148, 163, 184, 0.18)";
+              underline.style.zIndex = "10";
+              underline.style.pointerEvents = "auto";
+              underline.style.cursor = "pointer";
+              underline.dataset.claimId = match.id;
+
+              underline.onmouseenter = (event) => {
+                const id = (event.currentTarget as HTMLElement).dataset.claimId ?? null;
+                if (!id) return;
+                const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+                setHoverPosition({ x: rect.left, y: rect.bottom + 8 });
+                setHoveredClaimId(id);
+              };
+              underline.onmouseleave = () => setHoveredClaimId(null);
+
+              pageWrap.appendChild(underline);
             }
 
             const lastSpan = line.spans.at(-1);
@@ -384,19 +404,6 @@ export function ResumeViewer(props: { jobId: string }) {
               icon.innerHTML = svgIcon(isInvalid ? "warn" : isUnknown ? "unknown" : "check");
               lastSpan.appendChild(icon);
             }
-          }
-
-          // Hover handlers (invalid + unknown).
-          const invalidEls = Array.from(textLayer.querySelectorAll("[data-claim-id]")) as HTMLElement[];
-          for (const el of invalidEls) {
-            el.onmouseenter = (event) => {
-              const id = (event.currentTarget as HTMLElement).dataset.claimId ?? null;
-              if (!id) return;
-              const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-              setHoverPosition({ x: rect.left, y: rect.bottom + 8 });
-              setHoveredClaimId(id);
-            };
-            el.onmouseleave = () => setHoveredClaimId(null);
           }
         }
       }

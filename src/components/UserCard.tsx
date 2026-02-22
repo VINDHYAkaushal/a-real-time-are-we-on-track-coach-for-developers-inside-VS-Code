@@ -3,9 +3,12 @@ import Image from "next/image";
 import { headers } from "next/headers";
 
 import { SignOutButton } from "@/components/AuthControls";
+import { AutoSyncCard } from "@/components/AutoSyncCard";
 import { Heatmap } from "@/components/Heatmap";
 import { ShareBar } from "@/components/ShareBar";
+import { BuilderCharts } from "@/components/builder/BuilderCharts";
 import { prisma } from "@/lib/prisma";
+import { computeTrajectory } from "@/lib/trajectoryEngine";
 
 type Profile = { login: string; name: string | null; avatarUrl: string; url: string };
 type SubScores = {
@@ -21,6 +24,8 @@ type Metrics = {
   recentLongestStreak: number;
   recentPRs: number;
   recentReviews: number;
+  yearTotalContributions?: number;
+  followers?: number;
   profile?: Profile;
 };
 type Language = { name: string; size: number; pct: number };
@@ -67,9 +72,20 @@ export async function UserCard(props: {
   const metrics = props.metrics as Metrics;
   const profile = metrics?.profile;
   const sub = props.subScores as SubScores;
-  const languages = (props.languageMix as Language[]) ?? [];
+  const languages = Array.isArray(props.languageMix) ? (props.languageMix as Language[]) : [];
   const artifacts = (props.topArtifacts as Artifact[]) ?? [];
   const calendar = props.calendar as Calendar;
+
+  const trajectory = computeTrajectory({
+    dev_id: props.username,
+    role: "Unknown",
+    skills: languages.slice(0, 6).map((l) => l.name),
+    consistency: sub?.consistency ?? 0,
+    velocity: sub?.velocity ?? 0,
+    breadth: sub?.breadth ?? 0,
+    depth: sub?.depth ?? 0,
+    community: sub?.community ?? 0,
+  });
 
   const tier = scoreTier(props.buildScore);
   const panelRaw = (props.panel ?? "").trim().toLowerCase();
@@ -78,6 +94,11 @@ export async function UserCard(props: {
 
   const canUseTabs = Boolean(!props.embed && props.showOwnerControls);
   const effectivePanel = canUseTabs ? panel : "card";
+
+  const hasLanguageSignal = languages.length > 0;
+  const autoSyncEnabled = Boolean(props.showOwnerControls && !props.embed && effectivePanel === "card");
+  const autoSyncReason =
+    autoSyncEnabled && !hasLanguageSignal ? ("missing_language_signal" as const) : ("none" as const);
 
   const tabHref = (next: "card" | "jobs" | "applications") => {
     const base = `/${encodeURIComponent(props.username)}`;
@@ -449,6 +470,30 @@ export async function UserCard(props: {
               </div>
             </details>
           </div>
+
+          <AutoSyncCard username={props.username} enabled={autoSyncEnabled} reason={autoSyncReason} />
+
+          <BuilderCharts
+            subScores={{
+              consistency: sub?.consistency ?? 0,
+              velocity: sub?.velocity ?? 0,
+              breadth: sub?.breadth ?? 0,
+              depth: sub?.depth ?? 0,
+              community: sub?.community ?? 0,
+            }}
+            metrics={{
+              recentTotalContributions: metrics?.recentTotalContributions ?? 0,
+              recentActiveDays: metrics?.recentActiveDays ?? 0,
+              recentLongestStreak: metrics?.recentLongestStreak ?? 0,
+              recentPRs: metrics?.recentPRs ?? 0,
+              recentReviews: metrics?.recentReviews ?? 0,
+              yearTotalContributions: (metrics as unknown as { yearTotalContributions?: number })?.yearTotalContributions,
+              followers: (metrics as unknown as { followers?: number })?.followers,
+            }}
+            languages={languages}
+            artifacts={artifacts.map((a) => ({ primaryLanguage: a.primaryLanguage }))}
+            trajectory={trajectory}
+          />
 
           <div className="rounded-2xl border border-white/12 bg-white/[0.03] p-6">
             <div className="flex items-center justify-between">

@@ -99,11 +99,22 @@ function streakStats(days: { date: string; count: number }[]) {
 function computeLanguageMix(repos: GitHubTelemetry["user"]["repositories"]["nodes"]) {
   const langTotals = new Map<string, number>();
   for (const r of repos) {
-    if (r.isArchived || r.isFork || r.isPrivate) continue;
-    for (const edge of r.languages.edges) {
-      const name = edge.node.name;
+    // Include private repos for aggregate language fingerprint, but never list private repo names/URLs elsewhere.
+    if (r.isArchived || r.isFork) continue;
+    const edges = r.languages?.edges ?? [];
+    if (edges.length) {
+      for (const edge of edges) {
+        const name = edge.node.name;
+        const prev = langTotals.get(name) ?? 0;
+        langTotals.set(name, prev + edge.size);
+      }
+    } else if (r.primaryLanguage?.name) {
+      // Fallback: some repos return an empty languages breakdown; still count primary language.
+      // Use diskUsage as a rough weight, otherwise 1.
+      const name = r.primaryLanguage.name;
+      const weight = Math.max(1, r.diskUsage ?? 1);
       const prev = langTotals.get(name) ?? 0;
-      langTotals.set(name, prev + edge.size);
+      langTotals.set(name, prev + weight);
     }
   }
   const total = Array.from(langTotals.values()).reduce((a, b) => a + b, 0) || 1;
@@ -127,7 +138,7 @@ function repoArtifactScore(repo: GitHubTelemetry["user"]["repositories"]["nodes"
   const daysSincePush = pushedAt ? (Date.now() - pushedAt.getTime()) / (1000 * 60 * 60 * 24) : 9999;
   const recency = Math.exp(-daysSincePush / 180); // ~6 month half-life
 
-  // Intentionally simple + transparent, based on public repo metadata only.
+  // Intentionally simple + transparent, based on repo metadata only.
   const score = 20 * logStars + 10 * logForks + 18 * logDisk + 35 * recency;
   return score;
 }
@@ -167,7 +178,8 @@ export function computeBuildScore(telemetry: GitHubTelemetry): BuildScoreResult 
   const breadth = clamp((languageCount / 8) * 100, 0, 100);
 
   const repoScores = repos
-    .filter((r) => !r.isArchived && !r.isFork && !r.isPrivate)
+    // Include private repos for depth scoring (privacy-safe aggregate only).
+    .filter((r) => !r.isArchived && !r.isFork)
     .map((r) => repoArtifactScore(r))
     .sort((a, b) => b - a);
   const top3avg = repoScores.slice(0, 3).reduce((a, b) => a + b, 0) / Math.max(1, Math.min(3, repoScores.length));
