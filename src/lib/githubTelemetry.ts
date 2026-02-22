@@ -57,6 +57,44 @@ const GitHubTelemetrySchema = z.object({
         ),
       }),
     }),
+    halfYear: z.object({
+      totalCommitContributions: z.number(),
+      totalPullRequestContributions: z.number(),
+      totalPullRequestReviewContributions: z.number(),
+      totalIssueContributions: z.number(),
+      contributionCalendar: z.object({
+        totalContributions: z.number(),
+        weeks: z.array(
+          z.object({
+            contributionDays: z.array(
+              z.object({
+                date: z.string(),
+                contributionCount: z.number(),
+              }),
+            ),
+          }),
+        ),
+      }),
+      commitContributionsByRepository: z
+        .array(
+          z.object({
+            repository: z.object({
+              nameWithOwner: z.string(),
+              url: z.string(),
+              createdAt: z.string(),
+              pushedAt: z.string().nullable(),
+              updatedAt: z.string(),
+              isFork: z.boolean(),
+              isArchived: z.boolean(),
+              primaryLanguage: z.object({ name: z.string() }).nullable(),
+            }),
+            contributions: z.object({
+              totalCount: z.number(),
+            }),
+          }),
+        )
+        .default([]),
+    }),
     year: z.object({
       totalCommitContributions: z.number(),
       totalPullRequestContributions: z.number(),
@@ -75,6 +113,25 @@ const GitHubTelemetrySchema = z.object({
           }),
         ),
       }),
+      commitContributionsByRepository: z
+        .array(
+          z.object({
+            repository: z.object({
+              nameWithOwner: z.string(),
+              url: z.string(),
+              createdAt: z.string(),
+              pushedAt: z.string().nullable(),
+              updatedAt: z.string(),
+              isFork: z.boolean(),
+              isArchived: z.boolean(),
+              primaryLanguage: z.object({ name: z.string() }).nullable(),
+            }),
+            contributions: z.object({
+              totalCount: z.number(),
+            }),
+          }),
+        )
+        .default([]),
     }),
   }),
 });
@@ -90,11 +147,19 @@ export async function fetchGitHubTelemetry(params: {
   const to = now.toISOString();
   const fromRecent = new Date(now);
   fromRecent.setDate(fromRecent.getDate() - 90);
+  const fromHalfYear = new Date(now);
+  fromHalfYear.setDate(fromHalfYear.getDate() - 182);
   const fromYear = new Date(now);
   fromYear.setDate(fromYear.getDate() - 365);
 
   const query = /* GraphQL */ `
-    query DevPulseUser($login: String!, $fromRecent: DateTime!, $fromYear: DateTime!, $to: DateTime!) {
+    query DevPulseUser(
+      $login: String!
+      $fromRecent: DateTime!
+      $fromHalfYear: DateTime!
+      $fromYear: DateTime!
+      $to: DateTime!
+    ) {
       user(login: $login) {
         login
         name
@@ -147,6 +212,37 @@ export async function fetchGitHubTelemetry(params: {
           }
         }
 
+        halfYear: contributionsCollection(from: $fromHalfYear, to: $to) {
+          totalCommitContributions
+          totalPullRequestContributions
+          totalPullRequestReviewContributions
+          totalIssueContributions
+          contributionCalendar {
+            totalContributions
+            weeks {
+              contributionDays {
+                date
+                contributionCount
+              }
+            }
+          }
+          commitContributionsByRepository(maxRepositories: 50) {
+            repository {
+              nameWithOwner
+              url
+              createdAt
+              pushedAt
+              updatedAt
+              isFork
+              isArchived
+              primaryLanguage { name }
+            }
+            contributions {
+              totalCount
+            }
+          }
+        }
+
         year: contributionsCollection(from: $fromYear, to: $to) {
           totalCommitContributions
           totalPullRequestContributions
@@ -161,6 +257,21 @@ export async function fetchGitHubTelemetry(params: {
               }
             }
           }
+          commitContributionsByRepository(maxRepositories: 50) {
+            repository {
+              nameWithOwner
+              url
+              createdAt
+              pushedAt
+              updatedAt
+              isFork
+              isArchived
+              primaryLanguage { name }
+            }
+            contributions {
+              totalCount
+            }
+          }
         }
       }
     }
@@ -169,6 +280,7 @@ export async function fetchGitHubTelemetry(params: {
   const data = await graphql(query, {
     login,
     fromRecent: fromRecent.toISOString(),
+    fromHalfYear: fromHalfYear.toISOString(),
     fromYear: fromYear.toISOString(),
     to,
     headers: { authorization: `token ${accessToken}` },

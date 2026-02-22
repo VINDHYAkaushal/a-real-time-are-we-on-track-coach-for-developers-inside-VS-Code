@@ -10,6 +10,16 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const body = (await request.json()) as HandleUploadBody;
 
   try {
+    if (!process.env.BLOB_READ_WRITE_TOKEN) {
+      return NextResponse.json(
+        {
+          error:
+            "Missing BLOB_READ_WRITE_TOKEN. Create a Vercel Blob read-write token and set it in your environment variables.",
+        },
+        { status: 500 },
+      );
+    }
+
     const jsonResponse = await handleUpload({
       body,
       request,
