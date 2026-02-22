@@ -414,16 +414,37 @@ export default async function Home(props: { searchParams?: Promise<Record<string
 
               <div className="rounded-2xl border border-white/12 bg-white/[0.03] p-6">
                 <div className="text-xs font-semibold tracking-widest text-white/55">FOR RECRUITERS</div>
-                <div className="mt-3 text-2xl font-semibold tracking-tight">Collate and triage.</div>
+                <div className="mt-3 text-2xl font-semibold tracking-tight">Inline ATS verification.</div>
                 <div className="mt-2 text-sm leading-6 text-white/65">
-                  Create a workspace → get a public intake link → stage candidates in a company-wide pool.
+                  Install the Chrome extension to see a 5-second verification overlay on candidate pages, with a side panel
+                  for details and a one-click “Add to Sploink”.
                 </div>
                 <div className="mt-5 flex items-center gap-3">
                   <Link
-                    href="/recruiter"
+                    href="/extension/install"
                     className="inline-flex items-center justify-center rounded-full bg-white px-5 py-2 text-sm font-semibold text-black hover:bg-zinc-200"
                   >
-                    Open recruiter →
+                    Install extension →
+                  </Link>
+                  <Link
+                    href="/extension/connect"
+                    className="inline-flex items-center justify-center rounded-full border border-white/15 bg-white/5 px-5 py-2 text-sm font-medium text-white hover:border-white/30 hover:bg-white/10"
+                  >
+                    Connect token →
+                  </Link>
+                </div>
+                <div className="mt-4 rounded-xl border border-white/10 bg-black/40 px-4 py-3 text-xs text-white/55">
+                  <div className="font-semibold tracking-widest text-white/55">WORKSPACE</div>
+                  <div className="mt-2 text-white/60">
+                    Create a workspace → get a public intake link → stage candidates in a company-wide pool.
+                  </div>
+                </div>
+                <div className="mt-4 flex items-center gap-3">
+                  <Link
+                    href="/recruiter"
+                    className="inline-flex items-center justify-center rounded-full border border-white/15 bg-white/5 px-5 py-2 text-sm font-medium text-white hover:border-white/30 hover:bg-white/10"
+                  >
+                    Open recruiter workspace →
                   </Link>
                   <div className="text-xs text-white/45">Public intake lives at <span className="text-white/70">/c/&lt;company&gt;</span></div>
                 </div>

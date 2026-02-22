@@ -518,39 +518,37 @@ export function ResumeViewer(props: { jobId: string }) {
               }
 
               // Create a thicker invisible hitbox so hover is easy (the prototype uses normal DOM hover).
-              if (isInvalid || isUnknown) {
-                for (const seg of merged) {
-                  const left = Math.max(0, seg.left);
-                  const right = Math.max(left + 2, seg.right);
-                  const width = Math.max(2, right - left);
-                  const hitHeight = 14;
-                  const top = Math.max(0, seg.bottom - hitHeight + 2);
+              for (const seg of merged) {
+                const left = Math.max(0, seg.left);
+                const right = Math.max(left + 2, seg.right);
+                const width = Math.max(2, right - left);
+                const hitHeight = 14;
+                const top = Math.max(0, seg.bottom - hitHeight + 2);
 
-                  const hit = document.createElement("div");
-                  hit.setAttribute("aria-hidden", "true");
-                  hit.style.position = "absolute";
-                  hit.style.left = `${left}px`;
-                  hit.style.top = `${top}px`;
-                  hit.style.width = `${width}px`;
-                  hit.style.height = `${hitHeight}px`;
-                  hit.style.borderBottom = `2px dotted ${accent}`;
-                  hit.style.zIndex = "9";
-                  hit.style.pointerEvents = "auto";
-                  hit.style.cursor = "pointer";
-                  hit.dataset.claimId = match.id;
+                const hit = document.createElement("div");
+                hit.setAttribute("aria-hidden", "true");
+                hit.style.position = "absolute";
+                hit.style.left = `${left}px`;
+                hit.style.top = `${top}px`;
+                hit.style.width = `${width}px`;
+                hit.style.height = `${hitHeight}px`;
+                hit.style.borderBottom = `2px dotted ${accent}`;
+                hit.style.zIndex = "9";
+                hit.style.pointerEvents = "auto";
+                hit.style.cursor = "pointer";
+                hit.dataset.claimId = match.id;
 
-                  hit.onmouseenter = (event) => {
-                    clearHoverHideTimer();
-                    const id = (event.currentTarget as HTMLElement).dataset.claimId ?? null;
-                    if (!id) return;
-                    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-                    setHoverPosition({ x: rect.left, y: rect.bottom + 8 });
-                    setHoveredClaimId(id);
-                  };
-                  hit.onmouseleave = () => scheduleHidePopover();
+                hit.onmouseenter = (event) => {
+                  clearHoverHideTimer();
+                  const id = (event.currentTarget as HTMLElement).dataset.claimId ?? null;
+                  if (!id) return;
+                  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+                  setHoverPosition({ x: rect.left, y: rect.bottom + 8 });
+                  setHoveredClaimId(id);
+                };
+                hit.onmouseleave = () => scheduleHidePopover();
 
-                  pageWrap.appendChild(hit);
-                }
+                pageWrap.appendChild(hit);
               }
 
               const lastSeg = merged.at(-1) ?? null;
@@ -562,7 +560,7 @@ export function ResumeViewer(props: { jobId: string }) {
                 const midY = (lastSeg.top + lastSeg.bottom) / 2;
                 icon.style.top = `${Math.max(0, midY - (isInvalid ? 7 : 6))}px`;
                 icon.style.color = accent;
-                icon.style.opacity = isInvalid ? "0.95" : isUnknown ? "0.8" : "0.4";
+                icon.style.opacity = isInvalid ? "0.95" : isUnknown ? "0.8" : "0.65";
                 icon.style.zIndex = "10";
                 icon.style.pointerEvents = "none";
                 icon.innerHTML = svgIcon(iconKind);
@@ -802,11 +800,15 @@ export function ResumeViewer(props: { jobId: string }) {
         </div>
       </aside>
 
-      {hoveredClaim && hoveredClaim.status.verdict !== "valid" ? (
+      {hoveredClaim ? (
         <div
           className={[
             "fixed z-50 w-[320px] rounded-lg bg-white p-5 shadow-2xl",
-            hoveredClaim.status.verdict === "invalid" ? "border-2 border-amber-500" : "border border-gray-200",
+            hoveredClaim.status.verdict === "invalid"
+              ? "border-2 border-amber-500"
+              : hoveredClaim.status.verdict === "unknown"
+                ? "border border-gray-200"
+                : "border border-emerald-200",
           ].join(" ")}
           style={{ left: `${hoverPosition.x}px`, top: `${hoverPosition.y}px` }}
           onMouseEnter={() => clearHoverHideTimer()}
@@ -817,14 +819,28 @@ export function ResumeViewer(props: { jobId: string }) {
               aria-hidden="true"
               className={[
                 "inline-flex items-center justify-center",
-                hoveredClaim.status.verdict === "invalid" ? "text-amber-600" : "text-gray-500",
+                hoveredClaim.status.verdict === "invalid"
+                  ? "text-amber-600"
+                  : hoveredClaim.status.verdict === "unknown"
+                    ? "text-gray-500"
+                    : "text-emerald-600",
               ].join(" ")}
               dangerouslySetInnerHTML={{
-                __html: svgIcon(hoveredClaim.status.verdict === "invalid" ? "warn" : "unknown"),
+                __html: svgIcon(
+                  hoveredClaim.status.verdict === "invalid"
+                    ? "warn"
+                    : hoveredClaim.status.verdict === "unknown"
+                      ? "unknown"
+                      : "check",
+                ),
               }}
             />
             <div className="text-sm font-semibold text-gray-900">
-              {hoveredClaim.status.verdict === "invalid" ? "Artifact Mismatch" : "Unverified"}
+              {hoveredClaim.status.verdict === "invalid"
+                ? "Artifact Mismatch"
+                : hoveredClaim.status.verdict === "unknown"
+                  ? "Unverified"
+                  : "Verified"}
             </div>
           </div>
 
@@ -837,10 +853,41 @@ export function ResumeViewer(props: { jobId: string }) {
                 </div>
               ))}
             </div>
-          ) : (
+          ) : hoveredClaim.status.verdict === "unknown" ? (
             <div className="mt-3 text-sm text-gray-700">
               Add a GitHub username in the right panel to verify this claim against repos, commits, and recency.
             </div>
+          ) : hoveredClaim.status.evidence ? (
+            <div className="mt-4 space-y-2 text-sm text-gray-700">
+              <div>
+                Verified against <span className="font-semibold text-gray-900">{hoveredClaim.status.evidence.matchingRepos}</span>{" "}
+                matching repos.
+              </div>
+              <div className="grid grid-cols-2 gap-x-4 gap-y-2 pt-2 text-xs">
+                <div>
+                  <div className="text-gray-500">Commits</div>
+                  <div className="font-semibold text-gray-900">{hoveredClaim.status.evidence.totalCommits}</div>
+                </div>
+                <div>
+                  <div className="text-gray-500">Merged PRs</div>
+                  <div className="font-semibold text-gray-900">{hoveredClaim.status.evidence.mergedPRs}</div>
+                </div>
+                <div>
+                  <div className="text-gray-500">Active days</div>
+                  <div className="font-semibold text-gray-900">{hoveredClaim.status.evidence.activeDays}</div>
+                </div>
+                <div>
+                  <div className="text-gray-500">Last activity</div>
+                  <div className="font-semibold text-gray-900">{hoveredClaim.status.evidence.lastActivityDays}d ago</div>
+                </div>
+                <div className="col-span-2">
+                  <div className="text-gray-500">Primary tech</div>
+                  <div className="font-semibold text-gray-900">{hoveredClaim.status.evidence.primaryTech}</div>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="mt-3 text-sm text-gray-700">Verified.</div>
           )}
 
           {hoveredClaim.status.verdict === "invalid" && hoveredClaim.status.evidence ? (

@@ -1,0 +1,2 @@
+const o={token:"devpulse:extToken",apiBaseUrl:"devpulse:apiBaseUrl"};function u(){return"http://localhost:3000"}function a(n){try{const e=new URL(n);if(!/github\.com$/i.test(e.hostname))return null;const r=e.pathname.split("/").filter(Boolean);if(!r.length)return null;const t=(r[0]??"").trim().replace(/[^a-zA-Z0-9-]/g,"").replace(/^-+/,"").replace(/-+$/,"");return!t||t.length>39?null:t}catch{return null}}function i(n){return n===null?"Unknown":n<=0?"Today":n===1?"1d ago":`${n}d ago`}export{o as S,u as d,i as f,a as p};
+//# sourceMappingURL=shared.js.map

@@ -108,8 +108,8 @@ export function JobsPanel(props: { onReviewJob?: (jobId: string) => void } = {})
         </div>
       </div>
 
-      <div className="rounded-2xl border border-white/12 bg-white/[0.03] p-5">
-        <div className="flex items-end justify-between gap-4">
+      <details className="rounded-2xl border border-white/12 bg-white/[0.03] p-5">
+        <summary className="flex cursor-pointer list-none items-end justify-between gap-4">
           <div>
             <div className="text-xs font-semibold tracking-widest text-white/55">JOBS</div>
             <div className="mt-2 text-sm text-white/65">Applications are scoped to your company workspace.</div>
@@ -117,11 +117,14 @@ export function JobsPanel(props: { onReviewJob?: (jobId: string) => void } = {})
           <button
             type="button"
             className="rounded-full border border-white/12 bg-white/5 px-4 py-2 text-xs font-semibold text-white/80 hover:border-white/25 hover:bg-white/10"
-            onClick={() => void load()}
+            onClick={(e) => {
+              e.preventDefault();
+              void load();
+            }}
           >
             Refresh
           </button>
-        </div>
+        </summary>
 
         <div className="mt-4 overflow-x-auto">
           <table className="min-w-full text-sm">
@@ -145,9 +148,7 @@ export function JobsPanel(props: { onReviewJob?: (jobId: string) => void } = {})
                   <tr key={j.id} className="border-t border-white/10">
                     <td className="py-3 pr-4">
                       <div className="font-semibold">{j.title}</div>
-                      <div className="mt-1 text-xs text-white/45">
-                        {new Date(j.updatedAt).toLocaleDateString()}
-                      </div>
+                      <div className="mt-1 text-xs text-white/45">{new Date(j.updatedAt).toLocaleDateString()}</div>
                     </td>
                     <td className="py-3 pr-4 text-white/65">{j.location ?? "—"}</td>
                     <td className="py-3 pr-4">
@@ -192,7 +193,7 @@ export function JobsPanel(props: { onReviewJob?: (jobId: string) => void } = {})
             </tbody>
           </table>
         </div>
-      </div>
+      </details>
     </div>
   );
 }

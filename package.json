@@ -8,6 +8,7 @@
     "db:down": "docker compose down",
     "db:migrate": "prisma migrate dev",
     "db:check": "node -r dotenv/config scripts/check-db.mjs",
+    "seed:dummies": "node -r dotenv/config scripts/seed-dummy-devs.mjs",
     "dev:db": "npm run db:up && npm run db:migrate && next dev",
     "dev": "next dev",
     "build": "prisma generate && next build",

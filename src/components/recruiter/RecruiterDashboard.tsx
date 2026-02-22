@@ -40,8 +40,15 @@ export function RecruiterDashboard(props: { company: CompanyInfo }) {
   const searchParams = useSearchParams();
   const jobIdParam = searchParams?.get("job");
   const inJobWorkspace = Boolean(jobIdParam);
+  const tabParam = (searchParams?.get("tab") ?? "").trim().toLowerCase();
+  const tab: "jobs" | "inbox" | "candidates" = inJobWorkspace
+    ? "jobs"
+    : tabParam === "candidates"
+      ? "candidates"
+      : tabParam === "jobs"
+        ? "jobs"
+        : "inbox";
 
-  const [view, setView] = useState<"inbox" | "candidates" | "jobs">("inbox");
   const [stage, setStage] = useState<string>("inbox");
   const [q, setQ] = useState("");
   const [rows, setRows] = useState<Candidate[]>([]);
@@ -77,15 +84,17 @@ export function RecruiterDashboard(props: { company: CompanyInfo }) {
   }
 
   useEffect(() => {
+    if (tab !== "candidates") return;
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stage]);
+  }, [stage, tab]);
 
   useEffect(() => {
+    if (tab !== "candidates") return;
     const t = setTimeout(() => void load(), 250);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q]);
+  }, [q, tab]);
 
   useEffect(() => {
     void loadStats();
@@ -99,12 +108,12 @@ export function RecruiterDashboard(props: { company: CompanyInfo }) {
         localStorage.setItem("recruiter:lastView", "job");
         localStorage.setItem("recruiter:lastJobId", jobIdParam);
       } else {
-        localStorage.setItem("recruiter:lastView", view);
+        localStorage.setItem("recruiter:lastView", tab);
       }
     } catch {
       // ignore
     }
-  }, [inJobWorkspace, jobIdParam, view]);
+  }, [inJobWorkspace, jobIdParam, tab]);
 
   function openJob(jobId: string) {
     try {
@@ -113,12 +122,11 @@ export function RecruiterDashboard(props: { company: CompanyInfo }) {
     } catch {
       // ignore
     }
-    router.push(`/recruiter?job=${encodeURIComponent(jobId)}`);
+    router.push(`/recruiter?tab=jobs&job=${encodeURIComponent(jobId)}`);
   }
 
   function closeJob() {
-    router.push("/recruiter");
-    setView("jobs");
+    router.push("/recruiter?tab=jobs");
   }
 
   return (
@@ -146,43 +154,42 @@ export function RecruiterDashboard(props: { company: CompanyInfo }) {
                   View public jobs →
                 </a>
               </div>
-              {!inJobWorkspace ? (
-                <div className="mt-4 inline-flex items-center gap-1 rounded-full border border-white/12 bg-white/[0.03] p-1 text-xs font-semibold">
-                  <button
-                    type="button"
-                    className={[
-                      "rounded-full px-3 py-1",
-                      view === "inbox" ? "bg-white/10 text-white" : "text-white/70 hover:bg-white/10 hover:text-white",
-                    ].join(" ")}
-                    onClick={() => setView("inbox")}
-                  >
-                    Inbox
-                  </button>
-                  <button
-                    type="button"
-                    className={[
-                      "rounded-full px-3 py-1",
-                      view === "candidates"
-                        ? "bg-white/10 text-white"
-                        : "text-white/70 hover:bg-white/10 hover:text-white",
-                    ].join(" ")}
-                    onClick={() => setView("candidates")}
-                  >
-                    Candidates
-                  </button>
-                  <button
-                    type="button"
-                    className={[
-                      "rounded-full px-3 py-1",
-                      view === "jobs" ? "bg-white/10 text-white" : "text-white/70 hover:bg-white/10 hover:text-white",
-                    ].join(" ")}
-                    onClick={() => setView("jobs")}
-                  >
-                    Jobs
-                  </button>
-                </div>
-              ) : (
-                <div className="mt-4 flex flex-wrap items-center gap-2">
+              <div className="mt-4 inline-flex items-center gap-1 rounded-full border border-white/12 bg-white/[0.03] p-1 text-xs font-semibold">
+                <button
+                  type="button"
+                  className={[
+                    "rounded-full px-3 py-1",
+                    tab === "jobs" ? "bg-white/10 text-white" : "text-white/70 hover:bg-white/10 hover:text-white",
+                  ].join(" ")}
+                  onClick={() => router.push(inJobWorkspace && jobIdParam ? `/recruiter?tab=jobs&job=${encodeURIComponent(jobIdParam)}` : "/recruiter?tab=jobs")}
+                >
+                  Jobs
+                </button>
+                <button
+                  type="button"
+                  className={[
+                    "rounded-full px-3 py-1",
+                    tab === "inbox" ? "bg-white/10 text-white" : "text-white/70 hover:bg-white/10 hover:text-white",
+                  ].join(" ")}
+                  onClick={() => router.push("/recruiter?tab=inbox")}
+                >
+                  Inbox
+                </button>
+                <button
+                  type="button"
+                  className={[
+                    "rounded-full px-3 py-1",
+                    tab === "candidates"
+                      ? "bg-white/10 text-white"
+                      : "text-white/70 hover:bg-white/10 hover:text-white",
+                  ].join(" ")}
+                  onClick={() => router.push("/recruiter?tab=candidates")}
+                >
+                  Candidates
+                </button>
+              </div>
+              {inJobWorkspace ? (
+                <div className="mt-3 flex flex-wrap items-center gap-2">
                   <span className="rounded-full border border-white/12 bg-white/[0.03] px-3 py-1 text-xs font-semibold text-white/70">
                     Job workspace
                   </span>
@@ -191,13 +198,13 @@ export function RecruiterDashboard(props: { company: CompanyInfo }) {
                     onClick={closeJob}
                     className="rounded-full border border-white/12 bg-white/5 px-3 py-1 text-xs font-semibold text-white/80 hover:border-white/25 hover:bg-white/10"
                   >
-                    ← Back to dashboard
+                    ← Back to Jobs
                   </button>
                 </div>
-              )}
+              ) : null}
             </div>
 
-            {!inJobWorkspace && view === "candidates" ? (
+            {!inJobWorkspace && tab === "candidates" ? (
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                 <input
                   value={usernameOrUrl}
@@ -235,57 +242,96 @@ export function RecruiterDashboard(props: { company: CompanyInfo }) {
             ) : null}
           </header>
 
-          {inJobWorkspace && jobIdParam ? (
+          {tab === "jobs" ? (
             <div className="flex flex-col gap-12">
-              <JobApplicants jobId={jobIdParam} variant="section" resumeHref="#resume" resumeLabel="Resume analysis ↓" />
+              {inJobWorkspace && jobIdParam ? (
+                <section id="job" className="scroll-mt-28">
+                  <div className="flex flex-col gap-12">
+                    <JobApplicants
+                      jobId={jobIdParam}
+                      variant="section"
+                      resumeHref="#resume"
+                      resumeLabel="Resume analysis ↓"
+                    />
 
-              <section id="resume" className="scroll-mt-28">
-                <div className="flex flex-col gap-2 md:flex-row md:items-end md:justify-between">
-                  <div>
-                    <div className="text-xs font-semibold tracking-widest text-white/55">RECRUITER</div>
-                    <h2 className="mt-2 text-2xl font-semibold tracking-tight">Resume analysis</h2>
-                    <div className="mt-2 text-sm text-white/60">
-                      Upload a PDF, review extracted evidence, then add it to this job.
+                    <section id="resume" className="scroll-mt-28">
+                      <div className="flex flex-col gap-2 md:flex-row md:items-end md:justify-between">
+                        <div>
+                          <div className="text-xs font-semibold tracking-widest text-white/55">RECRUITER</div>
+                          <h2 className="mt-2 text-2xl font-semibold tracking-tight">Resume analysis</h2>
+                          <div className="mt-2 text-sm text-white/60">
+                            Upload a PDF, review extracted evidence, then add it to this job.
+                          </div>
+                        </div>
+                        <a
+                          href="#top"
+                          className="inline-flex items-center justify-center rounded-full border border-white/15 bg-white/5 px-4 py-2 text-sm font-medium text-white hover:border-white/30 hover:bg-white/10"
+                        >
+                          Back to top ↑
+                        </a>
+                      </div>
+
+                      <div className="mt-6">
+                        <ResumeViewer jobId={jobIdParam} />
+                      </div>
+                    </section>
+                  </div>
+                </section>
+              ) : (
+                <section id="jobs" className="scroll-mt-28">
+                  <div className="flex items-end justify-between gap-4">
+                    <div>
+                      <div className="text-xs font-semibold tracking-widest text-white/55">RECRUITER</div>
+                      <h2 className="mt-2 text-2xl font-semibold tracking-tight">Jobs</h2>
+                      <div className="mt-2 text-sm text-white/60">Post roles and share job boards.</div>
                     </div>
                   </div>
-                  <a
-                    href="#top"
-                    className="inline-flex items-center justify-center rounded-full border border-white/15 bg-white/5 px-4 py-2 text-sm font-medium text-white hover:border-white/30 hover:bg-white/10"
-                  >
-                    Back to top ↑
-                  </a>
-                </div>
-
-                <div className="mt-6">
-                  <ResumeViewer jobId={jobIdParam} />
-                </div>
-              </section>
+                  <div className="mt-6">
+                    <JobsPanel onReviewJob={(id) => openJob(id)} />
+                  </div>
+                </section>
+              )}
             </div>
-          ) : view === "inbox" ? (
-            <ResumeInbox />
-          ) : view === "jobs" ? (
-            <JobsPanel onReviewJob={(id) => openJob(id)} />
+          ) : tab === "inbox" ? (
+            <section id="inbox" className="scroll-mt-28">
+              <div className="flex items-end justify-between gap-4">
+                <div>
+                  <div className="text-xs font-semibold tracking-widest text-white/55">RECRUITER</div>
+                  <h2 className="mt-2 text-2xl font-semibold tracking-tight">Inbox</h2>
+                  <div className="mt-2 text-sm text-white/60">Upload resumes, preview, analyze, and decide.</div>
+                </div>
+              </div>
+              <div className="mt-6">
+                <ResumeInbox />
+              </div>
+            </section>
           ) : (
-            <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            <>
+              <div className="flex items-end justify-between gap-4">
+                <div>
+                  <div className="text-xs font-semibold tracking-widest text-white/55">RECRUITER</div>
+                  <h2 className="mt-2 text-2xl font-semibold tracking-tight">Candidates</h2>
+                  <div className="mt-2 text-sm text-white/60">Company-wide pool and stages.</div>
+                </div>
+              </div>
+
+              <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
               <div className="lg:col-span-8">
                 <div className="flex flex-col gap-4 rounded-2xl border border-white/12 bg-white/[0.03] p-5">
                   <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-                    <div className="flex flex-wrap gap-2">
-                      {STAGES.map((s) => (
-                        <button
-                          key={s}
-                          type="button"
-                          className={[
-                            "rounded-full border px-3 py-1 text-xs font-semibold tracking-wide",
-                            stage === s
-                              ? "border-white/30 bg-white/10 text-white"
-                              : "border-white/12 bg-white/5 text-white/70 hover:border-white/25 hover:bg-white/10",
-                          ].join(" ")}
-                          onClick={() => setStage(s)}
-                        >
-                          {s.toUpperCase()}
-                        </button>
-                      ))}
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                      <span className="text-xs font-semibold tracking-widest text-white/55">STAGE</span>
+                      <select
+                        className="rounded-full border border-white/12 bg-black/40 px-3 py-2 text-xs font-semibold text-white/85"
+                        value={stage}
+                        onChange={(e) => setStage(e.target.value)}
+                      >
+                        {STAGES.map((s) => (
+                          <option key={s} value={s}>
+                            {s.toUpperCase()}
+                          </option>
+                        ))}
+                      </select>
                     </div>
 
                     <input
@@ -342,9 +388,7 @@ export function RecruiterDashboard(props: { company: CompanyInfo }) {
                                     <span className="font-semibold">{score}</span>
                                   )}
                                 </td>
-                                <td className="py-3 pr-4 text-white/65">
-                                  {langs.length ? langs.join(", ") : "—"}
-                                </td>
+                                <td className="py-3 pr-4 text-white/65">{langs.length ? langs.join(", ") : "—"}</td>
                                 <td className="py-3 pr-4 text-white/60">
                                   {notesPreview ? (
                                     <span title={r.notes ?? undefined}>
@@ -355,9 +399,7 @@ export function RecruiterDashboard(props: { company: CompanyInfo }) {
                                     "—"
                                   )}
                                 </td>
-                                <td className="py-3 pr-4 text-white/55">
-                                  {new Date(r.updatedAt).toLocaleDateString()}
-                                </td>
+                                <td className="py-3 pr-4 text-white/55">{new Date(r.updatedAt).toLocaleDateString()}</td>
                                 <td className="py-3 pr-2">
                                   <select
                                     className="rounded-full border border-white/12 bg-black/40 px-3 py-1 text-xs font-semibold text-white/85"
@@ -406,16 +448,12 @@ export function RecruiterDashboard(props: { company: CompanyInfo }) {
                           <div className="text-[11px] font-semibold tracking-widest text-white/55">
                             {s.toUpperCase()}
                           </div>
-                          <div className="mt-1 text-xl font-semibold">
-                            {stats?.stages?.[s] ?? 0}
-                          </div>
+                          <div className="mt-1 text-xl font-semibold">{stats?.stages?.[s] ?? 0}</div>
                         </div>
                       ))}
                     </div>
 
-                    <div className="mt-6 text-xs font-semibold tracking-widest text-white/55">
-                      TOP LANGUAGES
-                    </div>
+                    <div className="mt-6 text-xs font-semibold tracking-widest text-white/55">TOP LANGUAGES</div>
                     <div className="mt-3 flex flex-wrap gap-2">
                       {(stats?.topLanguages ?? []).slice(0, 8).map((x) => (
                         <span
@@ -425,9 +463,7 @@ export function RecruiterDashboard(props: { company: CompanyInfo }) {
                           {x.name} · {x.count}
                         </span>
                       ))}
-                      {!stats?.topLanguages?.length ? (
-                        <span className="text-sm text-white/45">—</span>
-                      ) : null}
+                      {!stats?.topLanguages?.length ? <span className="text-sm text-white/45">—</span> : null}
                     </div>
                   </div>
 
@@ -478,7 +514,8 @@ export function RecruiterDashboard(props: { company: CompanyInfo }) {
                   </div>
                 </div>
               </div>
-            </section>
+            </div>
+            </>
           )}
         </div>
       </main>

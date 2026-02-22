@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "DevPulse Candidate Overlay (Local)",
+  "version": "0.0.1",
+  "description": "Inline candidate overlay + side panel for DevPulse (unpacked local build).",
+  "permissions": ["storage", "tabs", "sidePanel"],
+  "host_permissions": ["http://localhost/*", "http://127.0.0.1/*", "https://*.lever.co/*", "https://*.greenhouse.io/*"],
+  "background": {
+    "service_worker": "sw.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": ["http://localhost/*", "http://127.0.0.1/*", "https://*.lever.co/*", "https://*.greenhouse.io/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "side_panel": {
+    "default_path": "panel.html"
+  }
+}
+
