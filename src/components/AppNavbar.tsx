@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { SignInButton, SignOutButton } from "@/components/AuthControls";
 
@@ -28,15 +28,30 @@ function NavItem(props: { href: string; label: string; active: boolean }) {
 
 export function AppNavbar() {
   const pathname = usePathname() ?? "/";
-  const searchParams = useSearchParams();
-  const embed = searchParams?.get("embed");
-  if (embed === "1" || embed === "true") return null;
-  const recruiterJobParam = searchParams?.get("job");
+  const [mounted, setMounted] = useState(false);
+  const [hideForEmbed, setHideForEmbed] = useState(false);
+  const [recruiterJobParam, setRecruiterJobParam] = useState<string | null>(null);
+  const [recruiterHref, setRecruiterHref] = useState("/recruiter");
 
   const { data } = useSession();
   const login = (data as unknown as { githubLogin?: string | null } | null)?.githubLogin ?? null;
 
-  const [recruiterHref, setRecruiterHref] = useState("/recruiter");
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (!mounted) return;
+    try {
+      const sp = new URLSearchParams(window.location.search);
+      const embed = sp.get("embed");
+      setHideForEmbed(embed === "1" || embed === "true");
+      setRecruiterJobParam(sp.get("job"));
+    } catch {
+      setHideForEmbed(false);
+      setRecruiterJobParam(null);
+    }
+  }, [mounted, pathname]);
 
   useEffect(() => {
     try {
@@ -63,14 +78,13 @@ export function AppNavbar() {
     setRecruiterHref(`/recruiter?job=${encodeURIComponent(recruiterJobParam)}#resume`);
   }, [recruiterJobParam]);
 
-  const items = useMemo(
-    () => [
-      { href: "/", label: "Builder", activeBase: "/" },
-      { href: "/jobs", label: "Marketplace", activeBase: "/jobs" },
-      { href: recruiterHref, label: "Recruiter", activeBase: "/recruiter" },
-    ],
-    [recruiterHref],
-  );
+  const items = [
+    { href: "/", label: "Builder", activeBase: "/" },
+    { href: "/jobs", label: "Marketplace", activeBase: "/jobs" },
+    { href: recruiterHref, label: "Recruiter", activeBase: "/recruiter" },
+  ];
+
+  if (!mounted || hideForEmbed) return null;
 
   return (
     <div className="sticky top-0 z-50 border-b border-white/10 bg-black/80 backdrop-blur">
