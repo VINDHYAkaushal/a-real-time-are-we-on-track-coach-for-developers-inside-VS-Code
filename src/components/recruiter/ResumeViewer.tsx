@@ -37,6 +37,8 @@ type PdfTextItem = {
   str?: unknown;
   transform?: unknown;
   hasEOL?: unknown;
+  width?: unknown;
+  height?: unknown;
 };
 
 function textContentToLines(tc: { items?: PdfTextItem[] }): string[] {
@@ -182,6 +184,77 @@ async function putViaHandleUpload(params: {
   });
 }
 
+type WordBox = {
+  text: string;
+  norm: string;
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+};
+
+function groupWordBoxesIntoLines(words: WordBox[]) {
+  const threshold = 3; // px
+  const sorted = words.slice().sort((a, b) => (a.top === b.top ? a.left - b.left : a.top - b.top));
+  const lines: Array<{ top: number; words: WordBox[] }> = [];
+  for (const w of sorted) {
+    const last = lines.at(-1);
+    if (!last || Math.abs(last.top - w.top) > threshold) {
+      lines.push({ top: w.top, words: [w] });
+    } else {
+      last.words.push(w);
+    }
+  }
+  for (const l of lines) l.words.sort((a, b) => a.left - b.left);
+  return lines;
+}
+
+function wordsToLineText(words: WordBox[]) {
+  return words
+    .map((w) => w.text)
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function selectWordsForClaim(params: { words: WordBox[]; claim: ResumeClaim }) {
+  const lineNorm = params.words.map((w) => w.norm).filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+  const anchor = normalizeForMatch(params.claim.anchorText || "");
+
+  // Prefer matching the anchorText as a contiguous substring (more "exact like Figma").
+  if (anchor && anchor.length >= 4) {
+    const idx = lineNorm.indexOf(anchor);
+    if (idx >= 0) {
+      const ranges: Array<{ start: number; end: number; w: WordBox }> = [];
+      let cursor = 0;
+      for (const w of params.words) {
+        const start = cursor;
+        const end = cursor + (w.norm ? w.norm.length : 0);
+        ranges.push({ start, end, w });
+        cursor = end + 1; // space
+      }
+      const sel = ranges
+        .filter((r) => r.end > idx && r.start < idx + anchor.length)
+        .map((r) => r.w)
+        .filter((w) => w.norm);
+      if (sel.length) return sel;
+    }
+  }
+
+  // Fallback: token overlap (robust).
+  const tokens = Array.from(
+    new Set(
+      [...(params.claim.keywords ?? []), params.claim.anchorText]
+        .map((s) => normalizeForMatch(s || ""))
+        .flatMap((s) => s.split(" "))
+        .map((s) => s.trim())
+        .filter((t) => t && (t.length >= 4 || /\d/.test(t))),
+    ),
+  );
+  const picked = params.words.filter((w) => tokens.some((t) => w.norm.includes(t)));
+  return picked.length ? picked : params.words;
+}
+
 export function ResumeViewer(props: { jobId: string }) {
   const [file, setFile] = useState<File | null>(null);
   const [blob, setBlob] = useState<PutBlobResult | null>(null);
@@ -199,6 +272,23 @@ export function ResumeViewer(props: { jobId: string }) {
 
   const pagesRef = useRef<HTMLDivElement>(null);
   const renderToken = useRef(0);
+  const hoverHideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearHoverHideTimer = () => {
+    if (hoverHideTimer.current) {
+      clearTimeout(hoverHideTimer.current);
+      hoverHideTimer.current = null;
+    }
+  };
+
+  const scheduleHidePopover = (delayMs = 150) => {
+    clearHoverHideTimer();
+    hoverHideTimer.current = setTimeout(() => setHoveredClaimId(null), delayMs);
+  };
+
+  useEffect(() => {
+    return () => clearHoverHideTimer();
+  }, []);
 
   const uploadPathPrefix = useMemo(() => `resumes/${props.jobId}/`, [props.jobId]);
 
@@ -285,6 +375,7 @@ export function ResumeViewer(props: { jobId: string }) {
         const meta = document.createElement("div");
         meta.className =
           "absolute left-3 top-3 rounded-full border border-white/15 bg-black/40 px-2 py-1 text-[10px] font-semibold tracking-widest text-white/75";
+        meta.style.zIndex = "20";
         meta.textContent = `PAGE ${pageNum}`;
         pageWrap.appendChild(meta);
 
@@ -293,7 +384,7 @@ export function ResumeViewer(props: { jobId: string }) {
         if (!context) continue;
         await page.render({ canvasContext: context, canvas, viewport }).promise;
 
-        // Build an interactive text layer on top of the canvas (Option B).
+        // Build a text layer on top of the canvas (used only as a geometry source fallback).
         try {
           const textContent = await page.getTextContent();
           const TextLayer = (pdfjs as unknown as { TextLayer?: unknown }).TextLayer as
@@ -312,97 +403,171 @@ export function ResumeViewer(props: { jobId: string }) {
           textLayer.remove();
         }
 
-        // If we have a text layer, annotate claim-like lines with subtle checks / warnings.
-        if (textLayer.isConnected && analysisClaims.length) {
-          // Group spans by line (Y position), then match claims by keyword overlap.
-          const spans = Array.from(textLayer.querySelectorAll("span")).filter(
-            (el) => (el as HTMLElement).innerText && (el as HTMLElement).offsetParent,
-          ) as HTMLElement[];
-
-          const pageRect = pageWrap.getBoundingClientRect();
-          type SpanWithPos = { el: HTMLElement; top: number; left: number };
-          const positioned: SpanWithPos[] = spans.map((el) => {
-            const r = el.getBoundingClientRect();
-            return { el, top: Math.round(r.top - pageRect.top), left: Math.round(r.left - pageRect.left) };
-          });
-          positioned.sort((a, b) => (a.top === b.top ? a.left - b.left : a.top - b.top));
-
-          const lines: { top: number; spans: HTMLElement[] }[] = [];
-          const threshold = 3; // px
-          for (const s of positioned) {
-            const last = lines.at(-1);
-            if (!last || Math.abs(last.top - s.top) > threshold) {
-              lines.push({ top: s.top, spans: [s.el] });
-            } else {
-              last.spans.push(s.el);
-            }
+        // If we have claims, compute precise-ish geometry from textContent and draw overlays from that.
+        if (analysisClaims.length) {
+          let textContent: { items?: PdfTextItem[] } | null = null;
+          try {
+            textContent = (await page.getTextContent()) as unknown as { items?: PdfTextItem[] };
+          } catch {
+            textContent = null;
           }
 
-          for (const line of lines) {
-            const lineText = line.spans.map((s) => s.innerText).join(" ").replace(/\s+/g, " ").trim();
-            if (lineText.length < 18) continue;
+          if (textContent?.items?.length) {
+            const items = Array.isArray(textContent.items) ? textContent.items : [];
+            const words: WordBox[] = [];
 
-            const match = analysisClaims.find((c) => claimMatchesLine(c, lineText));
-            if (!match) continue;
+            const Util = (pdfjs as unknown as { Util?: { transform: (a: number[], b: number[]) => number[] } }).Util;
+            const vTransform = Array.isArray((viewport as unknown as { transform?: unknown }).transform)
+              ? ((viewport as unknown as { transform: number[] }).transform as number[])
+              : null;
 
-            const isInvalid = match.status.verdict === "invalid";
-            const isUnknown = match.status.verdict === "unknown";
-            const accent = isInvalid
-              ? "rgba(245, 158, 11, 0.95)"
-              : isUnknown
-                ? "rgba(148, 163, 184, 0.7)"
-                : "rgba(34, 197, 94, 0.55)";
+            for (const it of items) {
+              const str = typeof it.str === "string" ? it.str : "";
+              if (!str.trim()) continue;
+              const t = Array.isArray(it.transform) ? (it.transform as number[]) : null;
+              if (!t || !Util?.transform || !vTransform) continue;
 
-            // Render a single continuous underline overlay for the line.
-            // Styling PDF.js spans can be hard to notice due to transforms/fragmentation.
-            if (isInvalid || isUnknown) {
-              const rects = line.spans.map((s) => s.getBoundingClientRect());
-              const left = Math.min(...rects.map((r) => r.left)) - pageRect.left;
-              const right = Math.max(...rects.map((r) => r.right)) - pageRect.left;
-              const bottom = Math.max(...rects.map((r) => r.bottom)) - pageRect.top;
-              const width = Math.max(1, right - left);
+              const tx = Util.transform(vTransform, t);
+              const x = tx[4];
+              const y = tx[5];
+              const fontHeight = Math.max(6, Math.hypot(tx[2], tx[3]) || Math.hypot(tx[0], tx[1]) || 10);
+              const top = y - fontHeight;
 
-              const underline = document.createElement("div");
-              underline.setAttribute("aria-hidden", "true");
-              underline.style.position = "absolute";
-              underline.style.left = `${Math.max(0, left)}px`;
-              underline.style.top = `${Math.max(0, bottom - 2)}px`;
-              underline.style.width = `${width}px`;
-              underline.style.height = "0px";
-              underline.style.borderBottom = isInvalid
-                ? "2px dotted rgba(245, 158, 11, 0.95)"
-                : "2px dotted rgba(148, 163, 184, 0.95)";
-              underline.style.boxShadow = isInvalid
-                ? "0 1px 0 rgba(245, 158, 11, 0.22)"
-                : "0 1px 0 rgba(148, 163, 184, 0.18)";
-              underline.style.zIndex = "10";
-              underline.style.pointerEvents = "auto";
-              underline.style.cursor = "pointer";
-              underline.dataset.claimId = match.id;
+              const rawWidth = typeof it.width === "number" ? it.width : NaN;
+              const widthPx = Number.isFinite(rawWidth)
+                ? rawWidth * (typeof (viewport as unknown as { scale?: unknown }).scale === "number" ? (viewport as any).scale : 1)
+                : Math.max(8, fontHeight * 0.55 * Math.max(1, str.length));
 
-              underline.onmouseenter = (event) => {
-                const id = (event.currentTarget as HTMLElement).dataset.claimId ?? null;
-                if (!id) return;
-                const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-                setHoverPosition({ x: rect.left, y: rect.bottom + 8 });
-                setHoveredClaimId(id);
-              };
-              underline.onmouseleave = () => setHoveredClaimId(null);
+              const rawHeight = typeof it.height === "number" ? it.height : NaN;
+              const heightPx = Number.isFinite(rawHeight)
+                ? rawHeight * (typeof (viewport as unknown as { scale?: unknown }).scale === "number" ? (viewport as any).scale : 1)
+                : fontHeight;
 
-              pageWrap.appendChild(underline);
+              // Split into word-ish boxes so we can underline just a phrase.
+              // If PDF.js already yields word items, this is near-perfect; otherwise it's a decent approximation.
+              const parts = str.split(/(\s+)/).filter(Boolean);
+              const totalChars = Math.max(1, str.length);
+              const avgChar = Math.max(2, widthPx / totalChars);
+              let cursorX = x;
+
+              for (const p of parts) {
+                const isSpace = /^\s+$/.test(p);
+                const w = Math.max(1, avgChar * p.length);
+                if (isSpace) {
+                  cursorX += w;
+                  continue;
+                }
+
+                const left = cursorX;
+                const right = cursorX + w;
+                const box: WordBox = {
+                  text: p,
+                  norm: normalizeForMatch(p),
+                  left,
+                  top,
+                  right,
+                  bottom: top + heightPx,
+                };
+                if (box.norm) words.push(box);
+                cursorX += w;
+              }
             }
 
-            const lastSpan = line.spans.at(-1);
-            if (lastSpan) {
-              const icon = document.createElement("span");
-              icon.setAttribute("aria-hidden", "true");
-              icon.style.display = "inline-flex";
-              icon.style.alignItems = "center";
-              icon.style.marginLeft = "4px";
-              icon.style.color = accent;
-              icon.style.opacity = isInvalid ? "0.95" : isUnknown ? "0.75" : "0.35";
-              icon.innerHTML = svgIcon(isInvalid ? "warn" : isUnknown ? "unknown" : "check");
-              lastSpan.appendChild(icon);
+            const lines = groupWordBoxesIntoLines(words);
+            for (const line of lines) {
+              const lineText = wordsToLineText(line.words);
+              if (lineText.length < 18) continue;
+              const match = analysisClaims.find((c) => claimMatchesLine(c, lineText));
+              if (!match) continue;
+
+              const isInvalid = match.status.verdict === "invalid";
+              const isUnknown = match.status.verdict === "unknown";
+              const isValid = match.status.verdict === "valid";
+              const accent = isInvalid
+                ? "rgba(245, 158, 11, 0.95)"
+                : isUnknown
+                  ? "rgba(148, 163, 184, 0.85)"
+                  : "rgba(34, 197, 94, 0.75)";
+              const iconKind: "warn" | "unknown" | "check" = isInvalid ? "warn" : isUnknown ? "unknown" : "check";
+
+              const pickedWords = selectWordsForClaim({ words: line.words, claim: match });
+              const rects = pickedWords
+                .map((w) => ({ left: w.left, right: w.right, top: w.top, bottom: w.bottom }))
+                .filter((r) => Number.isFinite(r.left) && Number.isFinite(r.right) && r.right - r.left >= 2)
+                .sort((a, b) => a.left - b.left);
+
+              const merged: Array<{ left: number; right: number; top: number; bottom: number }> = [];
+              const gapPx = 10;
+              for (const r of rects) {
+                const last = merged.at(-1);
+                if (!last) {
+                  merged.push({ ...r });
+                  continue;
+                }
+                const gap = r.left - last.right;
+                const verticalOverlap = Math.min(last.bottom, r.bottom) - Math.max(last.top, r.top);
+                const height = Math.max(last.bottom - last.top, r.bottom - r.top);
+                const overlapsEnough = verticalOverlap >= Math.max(3, height * 0.35);
+                if (gap <= gapPx && overlapsEnough) {
+                  last.right = Math.max(last.right, r.right);
+                  last.top = Math.min(last.top, r.top);
+                  last.bottom = Math.max(last.bottom, r.bottom);
+                } else {
+                  merged.push({ ...r });
+                }
+              }
+
+              // Create a thicker invisible hitbox so hover is easy (the prototype uses normal DOM hover).
+              if (isInvalid || isUnknown) {
+                for (const seg of merged) {
+                  const left = Math.max(0, seg.left);
+                  const right = Math.max(left + 2, seg.right);
+                  const width = Math.max(2, right - left);
+                  const hitHeight = 14;
+                  const top = Math.max(0, seg.bottom - hitHeight + 2);
+
+                  const hit = document.createElement("div");
+                  hit.setAttribute("aria-hidden", "true");
+                  hit.style.position = "absolute";
+                  hit.style.left = `${left}px`;
+                  hit.style.top = `${top}px`;
+                  hit.style.width = `${width}px`;
+                  hit.style.height = `${hitHeight}px`;
+                  hit.style.borderBottom = `2px dotted ${accent}`;
+                  hit.style.zIndex = "9";
+                  hit.style.pointerEvents = "auto";
+                  hit.style.cursor = "pointer";
+                  hit.dataset.claimId = match.id;
+
+                  hit.onmouseenter = (event) => {
+                    clearHoverHideTimer();
+                    const id = (event.currentTarget as HTMLElement).dataset.claimId ?? null;
+                    if (!id) return;
+                    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+                    setHoverPosition({ x: rect.left, y: rect.bottom + 8 });
+                    setHoveredClaimId(id);
+                  };
+                  hit.onmouseleave = () => scheduleHidePopover();
+
+                  pageWrap.appendChild(hit);
+                }
+              }
+
+              const lastSeg = merged.at(-1) ?? null;
+              if (lastSeg && (isInvalid || isUnknown || isValid)) {
+                const icon = document.createElement("div");
+                icon.setAttribute("aria-hidden", "true");
+                icon.style.position = "absolute";
+                icon.style.left = `${Math.max(0, lastSeg.right + 4)}px`;
+                const midY = (lastSeg.top + lastSeg.bottom) / 2;
+                icon.style.top = `${Math.max(0, midY - (isInvalid ? 7 : 6))}px`;
+                icon.style.color = accent;
+                icon.style.opacity = isInvalid ? "0.95" : isUnknown ? "0.8" : "0.4";
+                icon.style.zIndex = "10";
+                icon.style.pointerEvents = "none";
+                icon.innerHTML = svgIcon(iconKind);
+                pageWrap.appendChild(icon);
+              }
             }
           }
         }
@@ -640,76 +805,76 @@ export function ResumeViewer(props: { jobId: string }) {
       {hoveredClaim && hoveredClaim.status.verdict !== "valid" ? (
         <div
           className={[
-            "fixed z-50 w-[320px] rounded-2xl bg-black/90 p-4 shadow-2xl backdrop-blur",
-            hoveredClaim.status.verdict === "invalid" ? "border border-amber-500/70" : "border border-white/15",
+            "fixed z-50 w-[320px] rounded-lg bg-white p-5 shadow-2xl",
+            hoveredClaim.status.verdict === "invalid" ? "border-2 border-amber-500" : "border border-gray-200",
           ].join(" ")}
           style={{ left: `${hoverPosition.x}px`, top: `${hoverPosition.y}px` }}
+          onMouseEnter={() => clearHoverHideTimer()}
+          onMouseLeave={() => scheduleHidePopover()}
         >
           <div className="flex items-center gap-2">
-            <div
+            <span
+              aria-hidden="true"
               className={[
-                "inline-flex size-7 items-center justify-center rounded-full border text-amber-200",
-                hoveredClaim.status.verdict === "invalid"
-                  ? "border-amber-500/40 bg-amber-500/10 text-amber-200"
-                  : "border-white/15 bg-white/5 text-white/80",
+                "inline-flex items-center justify-center",
+                hoveredClaim.status.verdict === "invalid" ? "text-amber-600" : "text-gray-500",
               ].join(" ")}
-            >
-              <span
-                aria-hidden="true"
-                className="inline-flex items-center justify-center"
-                // Inline SVG to avoid React icon deps here.
-                dangerouslySetInnerHTML={{
-                  __html: svgIcon(hoveredClaim.status.verdict === "invalid" ? "warn" : "unknown"),
-                }}
-              />
-            </div>
-            <div className="text-sm font-semibold text-white">
-              {hoveredClaim.status.verdict === "invalid" ? "Low evidence" : "Unverified"}
+              dangerouslySetInnerHTML={{
+                __html: svgIcon(hoveredClaim.status.verdict === "invalid" ? "warn" : "unknown"),
+              }}
+            />
+            <div className="text-sm font-semibold text-gray-900">
+              {hoveredClaim.status.verdict === "invalid" ? "Artifact Mismatch" : "Unverified"}
             </div>
           </div>
 
           {hoveredClaim.status.verdict === "invalid" ? (
-            <div className="mt-3 space-y-2 text-sm text-white/80">
+            <div className="mt-4 space-y-2">
               {hoveredClaim.status.issues.map((issue, idx) => (
-                <div key={idx} className="flex gap-2">
-                  <div className="mt-2 size-1.5 shrink-0 rounded-full bg-amber-400" />
-                  <div>{issue}</div>
+                <div key={idx} className="flex items-start gap-2 text-sm">
+                  <div className="mt-1.5 size-1.5 shrink-0 rounded-full bg-amber-600" />
+                  <div className="text-gray-700">{issue}</div>
                 </div>
               ))}
             </div>
           ) : (
-            <div className="mt-3 text-sm text-white/75">
-              Add a GitHub username in the right panel to verify claims against real repos, commits, and recency.
+            <div className="mt-3 text-sm text-gray-700">
+              Add a GitHub username in the right panel to verify this claim against repos, commits, and recency.
             </div>
           )}
 
           {hoveredClaim.status.verdict === "invalid" && hoveredClaim.status.evidence ? (
-            <div className="mt-4 rounded-xl border border-white/10 bg-white/[0.03] p-3">
-              <div className="text-[10px] font-semibold tracking-widest text-white/55">ARTIFACT SUMMARY</div>
-              <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 text-xs text-white/80">
+            <div className="mt-4 border-t border-gray-200 pt-4">
+              <div className="mb-3 text-xs font-semibold uppercase tracking-wide text-gray-500">
+                Artifact Summary
+              </div>
+              <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
                 <div>
-                  <div className="text-white/50">Repos</div>
-                  <div className="font-semibold text-white">{hoveredClaim.status.evidence.matchingRepos}</div>
+                  <div className="text-gray-500">Repos</div>
+                  <div className="font-semibold text-gray-900">{hoveredClaim.status.evidence.matchingRepos}</div>
                 </div>
                 <div>
-                  <div className="text-white/50">Commits</div>
-                  <div className="font-semibold text-white">{hoveredClaim.status.evidence.totalCommits}</div>
+                  <div className="text-gray-500">Commits</div>
+                  <div className="font-semibold text-gray-900">{hoveredClaim.status.evidence.totalCommits}</div>
                 </div>
                 <div>
-                  <div className="text-white/50">Last Activity</div>
-                  <div className="font-semibold text-white">{hoveredClaim.status.evidence.lastActivityDays}d ago</div>
+                  <div className="text-gray-500">Last Activity</div>
+                  <div className="font-semibold text-gray-900">{hoveredClaim.status.evidence.lastActivityDays}d ago</div>
                 </div>
                 <div>
-                  <div className="text-white/50">Primary Tech</div>
-                  <div className="font-semibold text-white">{hoveredClaim.status.evidence.primaryTech}</div>
+                  <div className="text-gray-500">Primary Tech</div>
+                  <div className="font-semibold text-gray-900">{hoveredClaim.status.evidence.primaryTech}</div>
                 </div>
               </div>
             </div>
           ) : null}
 
-          <div className="mt-3 text-xs text-white/45">
-            Claim: <span className="text-white/65">{hoveredClaim.anchorText}</span>
-          </div>
+          <button
+            type="button"
+            className="mt-4 w-full rounded bg-gray-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-gray-800"
+          >
+            View Full Evidence
+          </button>
         </div>
       ) : null}
     </div>
