@@ -9,6 +9,7 @@ backend/.env
 # next.js
 .next/
 frontend/.next/
+frontend/.next-prod/
 
 # misc
 .DS_Store
