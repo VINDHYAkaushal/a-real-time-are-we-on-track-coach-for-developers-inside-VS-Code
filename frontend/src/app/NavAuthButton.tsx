@@ -19,7 +19,7 @@ export function NavAuthButton() {
     return (
       <button
         type="button"
-        onClick={() => signIn("github", { callbackUrl: "/" })}
+        onClick={() => signIn("github", { callbackUrl: "/?autogen=1" })}
         className="rounded-full bg-white px-5 py-2 text-xs font-semibold text-black transition hover:bg-zinc-100"
       >
         Connect GitHub
