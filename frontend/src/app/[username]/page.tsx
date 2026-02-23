@@ -1,6 +1,9 @@
 import Link from "next/link";
+import { getServerSession } from "next-auth";
 import { readLatestSnapshot, readSnapshotHistory } from "@/lib/snapshotStore";
 import type { Snapshot } from "@/lib/snapshotTypes";
+import { authOptions } from "@/auth";
+import { SignOutButton } from "@/components/SignOutButton";
 
 import { ActivityPulse } from "@/components/visuals/ActivityPulse";
 import { BehavioralGalaxy3D } from "@/components/visuals/BehavioralGalaxy3D";
@@ -18,6 +21,9 @@ function clamp01(n: number) {
 export default async function ProfilePage({ params }: { params: Promise<{ username: string }> }) {
   const { username: raw } = await params;
   const username = decodeURIComponent(raw || "");
+
+  const session = await getServerSession(authOptions);
+  const isOwner = session?.githubLogin?.toLowerCase() === username.toLowerCase();
 
   const latest: Snapshot | null = await readLatestSnapshot(username);
   const historyReal = latest ? await readSnapshotHistory(username, 10) : [];
@@ -68,6 +74,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
             >
               GitHub →
             </a>
+            {isOwner && <SignOutButton />}
           </div>
         </header>
 

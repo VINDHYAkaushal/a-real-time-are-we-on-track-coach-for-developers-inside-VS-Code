@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "functions": {
+    "/api/snapshot/status": {},
+    "/api/leads": {},
+    "/api/github/repos": {},
+    "/api/github/selection": {},
+    "/api/snapshot/generate": {}
+  }
+}

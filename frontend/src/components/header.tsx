@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils"
 import { Activity } from "lucide-react"
 import { ThemeToggle } from "./theme-toggle"
 import { ThemeChanger } from "./theme-changer"
+import { NavAuthButton } from "@/app/NavAuthButton"
 import Link from "next/link"
 
 export function Header() {
@@ -59,17 +60,7 @@ export function Header() {
 
             <div className="h-5 w-px bg-border" />
 
-            {/* Connect GitHub CTA */}
-            <a
-              href="#waitlist"
-              className={cn(
-                "border-glow inline-flex items-center gap-2 rounded-lg border border-primary/50 bg-primary/10 px-4 py-2",
-                "font-mono text-xs text-primary transition-all duration-300",
-                "hover:border-primary hover:bg-primary hover:text-primary-foreground",
-              )}
-            >
-              Connect GitHub
-            </a>
+            <NavAuthButton />
           </div>
 
           {/* Mobile hamburger */}
@@ -109,13 +100,9 @@ export function Header() {
           )}
         >
           <div className="flex flex-col gap-3 border-t border-border/50 pt-4 pb-2">
-            <a
-              href="#waitlist"
-              onClick={() => setIsMobileMenuOpen(false)}
-              className="flex items-center justify-center rounded-lg border border-primary/50 bg-primary/10 px-4 py-3 font-mono text-sm text-primary transition-colors hover:bg-primary hover:text-primary-foreground"
-            >
-              Connect GitHub
-            </a>
+            <div onClick={() => setIsMobileMenuOpen(false)}>
+              <NavAuthButton />
+            </div>
 
             <div className="flex items-center justify-between px-1">
               <div className="flex items-center gap-2.5 font-mono text-xs text-muted-foreground bg-secondary/30 rounded-lg px-3 py-2">

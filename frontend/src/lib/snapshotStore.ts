@@ -1,9 +1,7 @@
-export * from "../../../backend/src/lib/snapshotStore";
-
 import { promises as fs } from "node:fs";
 import path from "node:path";
 
-import type { Snapshot } from "@/lib/snapshotTypes";
+import type { Snapshot } from "./snapshotTypes";
 
 function dataDir() {
   return path.join(process.cwd(), ".data");
@@ -51,4 +49,3 @@ export async function readLatestSnapshot(login: string): Promise<Snapshot | null
   const history = await readSnapshotHistory(login, 1);
   return history[0] ?? null;
 }
-

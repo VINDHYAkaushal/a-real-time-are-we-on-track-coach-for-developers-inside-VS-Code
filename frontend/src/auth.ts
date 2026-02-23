@@ -1,5 +1,8 @@
 import type { NextAuthOptions } from "next-auth";
 import GitHub from "next-auth/providers/github";
+import { supabase } from "@/lib/supabase";
+
+const useSecureCookies = process.env.NODE_ENV === "production";
 
 export const authOptions: NextAuthOptions = {
   session: { strategy: "jwt" },
@@ -8,6 +11,16 @@ export const authOptions: NextAuthOptions = {
     // Keep UX on owned pages (no default NextAuth pages).
     signIn: "/",
     error: "/",
+  },
+  cookies: {
+    state: {
+      name: "next-auth.state",
+      options: { httpOnly: true, sameSite: "lax", path: "/", secure: useSecureCookies },
+    },
+    pkceCodeVerifier: {
+      name: "next-auth.pkce.code_verifier",
+      options: { httpOnly: true, sameSite: "lax", path: "/", secure: useSecureCookies },
+    },
   },
   providers: [
     GitHub({
@@ -22,11 +35,36 @@ export const authOptions: NextAuthOptions = {
     }),
   ],
   callbacks: {
+    async signIn({ user, account, profile }) {
+      if (account?.provider === "github" && profile) {
+        const p = profile as {
+          id?: number;
+          login?: string;
+          name?: string;
+          avatar_url?: string;
+        };
+
+        const { error } = await supabase.from("users").upsert(
+          {
+            github_id: String(p.id),
+            username: p.login ?? "",
+            name: p.name ?? user.name ?? null,
+            email: user.email ?? null,
+            avatar_url: p.avatar_url ?? user.image ?? null,
+          },
+          { onConflict: "github_id" }
+        );
+
+        if (error) console.error("[auth] failed to upsert user:", error.message);
+      }
+      return true;
+    },
     async redirect({ url, baseUrl }) {
-      // Only allow same-origin redirects (avoid landing on callback-like pages).
+      // After sign-in, send to /welcome which redirects to /${githubLogin}.
+      if (url === baseUrl || url === `${baseUrl}/`) return `${baseUrl}/welcome`;
       if (url.startsWith("/")) return `${baseUrl}${url}`;
       if (url.startsWith(baseUrl)) return url;
-      return `${baseUrl}/`;
+      return `${baseUrl}/welcome`;
     },
     async jwt({ token, account, profile }) {
       if (account?.access_token) token.accessToken = account.access_token;
