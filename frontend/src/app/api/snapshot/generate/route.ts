@@ -1,20 +1,10 @@
 import { getServerSession } from "next-auth/next";
-import { promises as fs } from "node:fs";
-import path from "node:path";
 
 import { authOptions } from "@/auth";
 import { generateSnapshotFromSelection } from "@/lib/githubSnapshot";
-import { appendSnapshot } from "@/lib/snapshotStore";
+import { saveSnapshot } from "@/lib/snapshotStore";
 
 export const runtime = "nodejs";
-
-function safeEmail(v: unknown) {
-  if (typeof v !== "string") return null;
-  const s = v.trim();
-  if (!s) return null;
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)) return null;
-  return s;
-}
 
 async function listRecentRepos(token: string) {
   const url = new URL("https://api.github.com/user/repos");
@@ -50,7 +40,6 @@ export async function POST(req: Request) {
   if (!login || !token) return new Response("Unauthorized", { status: 401 });
 
   const body = (await req.json().catch(() => null)) as { email?: unknown } | null;
-  const email = safeEmail(body?.email) ?? null;
 
   const repos = await listRecentRepos(token);
   if (!repos.length) return new Response("No repos found for this account", { status: 400 });
@@ -59,32 +48,16 @@ export async function POST(req: Request) {
   const selected = repos.slice(0, 12);
 
   try {
-    const snapshot = await generateSnapshotFromSelection({
+    const { snapshot, rawData } = await generateSnapshotFromSelection({
       githubLogin: login,
       accessToken: token,
       repos: selected,
     });
-    await appendSnapshot(snapshot);
+    await saveSnapshot(login, snapshot, rawData);
   } catch (e) {
     const msg = e instanceof Error ? e.message : "Snapshot generation failed";
     return new Response(msg, { status: 502 });
   }
 
-  // Also store email as a lead (optional).
-  if (email) {
-    try {
-      const dataDir = path.resolve(process.cwd(), ".data");
-      await fs.mkdir(dataDir, { recursive: true });
-      await fs.appendFile(
-        path.join(dataDir, "leads.jsonl"),
-        `${JSON.stringify({ at: new Date().toISOString(), email })}\n`,
-        "utf8",
-      );
-    } catch {
-      // ignore
-    }
-  }
-
   return Response.json({ ok: true, profileUrl: `/${encodeURIComponent(login)}` });
 }
-

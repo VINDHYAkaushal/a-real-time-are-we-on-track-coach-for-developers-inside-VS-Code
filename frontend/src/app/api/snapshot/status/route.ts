@@ -17,4 +17,3 @@ export async function GET() {
     latestComputedAt: latest?.computedAt ?? null,
   });
 }
-
