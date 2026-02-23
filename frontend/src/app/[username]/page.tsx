@@ -12,6 +12,42 @@ import { GrowthVectorBeam3D } from "@/components/visuals/GrowthVectorBeam3D";
 import { SkillRadarOrb3D } from "@/components/visuals/SkillRadarOrb3D";
 import { getArchetype, getSkillMirror } from "@/lib/archetype";
 import { mockBuildScore, mockCalendar, mockHistory, mockRepos, mockSubScores } from "@/lib/identityMock";
+import { ShareCardModal } from "@/components/ShareCardModal";
+
+export async function generateMetadata({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ username: string }>;
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const { username: raw } = await params;
+  const username = decodeURIComponent(raw || "");
+  const sp = searchParams ? await searchParams : {};
+  const p = sp?.platform;
+  const platform = typeof p === "string" ? p : Array.isArray(p) ? (p[0] ?? "") : "";
+
+  const base = process.env.NEXTAUTH_URL || "http://localhost:3000";
+  const image = `${base}/api/card/${encodeURIComponent(username)}?platform=${encodeURIComponent(platform || "default")}`;
+  const url = `${base}/${encodeURIComponent(username)}${platform ? `?platform=${encodeURIComponent(platform)}` : ""}`;
+
+  return {
+    title: `@${username} — DevPulse`,
+    description: "Public DevPulse identity snapshot.",
+    openGraph: {
+      title: `@${username} — DevPulse`,
+      description: "Public DevPulse identity snapshot.",
+      url,
+      images: [{ url: image, width: 1200, height: 630 }],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `@${username} — DevPulse`,
+      description: "Public DevPulse identity snapshot.",
+      images: [image],
+    },
+  };
+}
 
 function clamp01(n: number) {
   if (!Number.isFinite(n)) return 0;
@@ -60,6 +96,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
             <div className="mt-2 text-sm text-white/55">Behavioral identity snapshot (mock data for now).</div>
           </div>
           <div className="shrink-0 flex items-center gap-2">
+            <ShareCardModal username={username} className="hidden sm:inline-flex" />
             <Link
               href="/"
               className="rounded-full border border-white/12 bg-white/5 px-4 py-2 text-xs font-semibold text-white/75 hover:border-white/25 hover:bg-white/10 hover:text-white"
@@ -77,6 +114,10 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
             {isOwner && <SignOutButton />}
           </div>
         </header>
+
+        <div className="mt-4 sm:hidden">
+          <ShareCardModal username={username} className="w-full justify-center" />
+        </div>
 
         <section className="mt-10 grid gap-6">
           <div className="relative overflow-hidden rounded-2xl border border-white/12 bg-white/[0.03] p-6">
