@@ -22,6 +22,8 @@ backend/.env
 # next.js
 /.next/
 /out/
+frontend/.next/
+frontend/.next-prod/
 
 # production
 /build
@@ -44,6 +46,10 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+
+# local data (leads/selections/snapshots)
+.data/
+frontend/.data/
 
 # vercel
 .vercel

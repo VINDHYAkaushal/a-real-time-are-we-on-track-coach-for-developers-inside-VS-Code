@@ -1,5 +1,24 @@
 import type { NextConfig } from "next";
+import { PHASE_DEVELOPMENT_SERVER, PHASE_PRODUCTION_BUILD, PHASE_PRODUCTION_SERVER } from "next/constants";
+import path from "node:path";
+import { config as loadEnv } from "dotenv";
 
-const nextConfig: NextConfig = {};
+// Local dev convenience: allow repo-root `.env` to drive `frontend/` as well.
+// This lets you keep a single OAuth config at the top level.
+loadEnv({ path: path.resolve(__dirname, "../.env") });
 
-export default nextConfig;
+export default function nextConfig(phase: string): NextConfig {
+  const isProd = phase === PHASE_PRODUCTION_BUILD || phase === PHASE_PRODUCTION_SERVER;
+  const isDev = phase === PHASE_DEVELOPMENT_SERVER;
+
+  return {
+    reactStrictMode: true,
+    experimental: {
+      // Allow importing backend logic from outside `frontend/`.
+      externalDir: true,
+    },
+    // Prevent `next build` from clobbering `.next` while `next dev` is running.
+    // Dev uses `.next`, prod build/start uses `.next-prod`.
+    distDir: isDev ? ".next" : isProd ? ".next-prod" : undefined,
+  };
+}

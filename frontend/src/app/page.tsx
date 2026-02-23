@@ -1,3 +1,6 @@
+import { HomeAuth } from "./HomeAuth";
+import { NavAuthButton } from "./NavAuthButton";
+
 export default function Home() {
   return (
     <div className="min-h-screen bg-black text-white selection:bg-white/20">
@@ -8,12 +11,7 @@ export default function Home() {
       <nav className="relative z-10 border-b border-white/8 bg-black/70 backdrop-blur-md">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
           <span className="font-mono text-sm font-bold tracking-widest text-white">DEVPULSE</span>
-          <a
-            href="#waitlist"
-            className="rounded-full bg-white px-5 py-2 text-xs font-semibold text-black transition hover:bg-zinc-100"
-          >
-            Get started
-          </a>
+          <NavAuthButton />
         </div>
       </nav>
 
@@ -33,18 +31,19 @@ export default function Home() {
             generates a profile that feels more accurate than anything you&apos;d write yourself.
             Share one link.
           </p>
-          <div className="mt-10 flex flex-wrap items-center justify-center gap-3">
-            <a
-              href="#waitlist"
-              className="rounded-full bg-white px-7 py-3 text-sm font-semibold text-black transition hover:bg-zinc-100"
-            >
-              Connect GitHub — it&apos;s free
-            </a>
+          <HomeAuth />
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
             <a
               href="#how-it-works"
               className="rounded-full border border-white/15 px-7 py-3 text-sm font-medium text-white/70 transition hover:border-white/30 hover:text-white"
             >
               See how it works
+            </a>
+            <a
+              href="/TimothyNguyen04"
+              className="rounded-full border border-white/15 px-7 py-3 text-sm font-medium text-white/70 transition hover:border-white/30 hover:text-white"
+            >
+              View identity snapshot →
             </a>
           </div>
         </section>
