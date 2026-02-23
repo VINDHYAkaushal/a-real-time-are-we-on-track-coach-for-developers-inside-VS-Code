@@ -1,3 +1,5 @@
+export * from "../../../backend/src/lib/githubSnapshot";
+
 import type { Snapshot, SubScores } from "@/lib/snapshotTypes";
 
 function clamp(n: number, min: number, max: number) {

@@ -13,6 +13,10 @@ export default function nextConfig(phase: string): NextConfig {
 
   return {
     reactStrictMode: true,
+    experimental: {
+      // Allow importing backend logic from outside `frontend/`.
+      externalDir: true,
+    },
     // Prevent `next build` from clobbering `.next` while `next dev` is running.
     // Dev uses `.next`, prod build/start uses `.next-prod`.
     distDir: isDev ? ".next" : isProd ? ".next-prod" : undefined,
