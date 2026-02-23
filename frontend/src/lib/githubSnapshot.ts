@@ -28,6 +28,31 @@ type RepoMeta = {
   size: number;
 };
 
+export type PRData = {
+  title: string;
+  body: string | null;
+  state: string;
+  merged: boolean;
+  repo: string;
+  created_at: string;
+  comments: number;
+};
+
+export type ReviewComment = {
+  body: string;
+  repo: string;
+  created_at: string;
+  pull_request_url: string;
+};
+
+/** Raw GitHub data collected during ingestion, for persistence. */
+export type RawGitHubData = {
+  raw_repos: RepoMeta[];
+  raw_commits: Array<{ date: string; repo: string }>;
+  raw_languages: Record<string, number>;
+  raw_prs: PRData[];
+};
+
 function repoApiBase(fullName: string) {
   const [owner, repo, ...rest] = fullName.split("/");
   if (!owner || !repo || rest.length) return null;
@@ -103,6 +128,42 @@ async function fetchCommitDatesSince(fullName: string, token: string, sinceIso: 
   return out;
 }
 
+async function fetchRecentPRs(
+  login: string,
+  token: string,
+  sinceIso: string,
+  perPage = 50,
+): Promise<PRData[]> {
+  // Search for PRs authored by this user across all repos
+  const q = `type:pr+author:${login}+created:>=${sinceIso.slice(0, 10)}`;
+  const url = `https://api.github.com/search/issues?q=${encodeURIComponent(q)}&per_page=${perPage}&sort=created&order=desc`;
+  type SearchResult = {
+    items?: Array<{
+      title?: string;
+      body?: string | null;
+      state?: string;
+      pull_request?: { merged_at?: string | null };
+      repository_url?: string;
+      created_at?: string;
+      comments?: number;
+    }>;
+  };
+  try {
+    const data = await gh<SearchResult>(url, token);
+    return (data.items ?? []).map((item) => ({
+      title: item.title ?? "",
+      body: item.body ?? null,
+      state: item.state ?? "unknown",
+      merged: Boolean(item.pull_request?.merged_at),
+      repo: item.repository_url?.replace("https://api.github.com/repos/", "") ?? "",
+      created_at: item.created_at ?? "",
+      comments: Number(item.comments ?? 0),
+    }));
+  } catch {
+    return [];
+  }
+}
+
 function computeSubScores(params: {
   commits90: number;
   activeDays90: number;
@@ -110,8 +171,12 @@ function computeSubScores(params: {
   topLanguagePct: number;
   stars: number;
   forks: number;
+  mergedPRs?: number;
 }): SubScores {
-  const velocity = Math.round(100 * logNorm(params.commits90, 600));
+  // Velocity now blends commit volume (60%) with merged PRs (40%)
+  const commitVelocity = logNorm(params.commits90, 600);
+  const prVelocity = logNorm(params.mergedPRs ?? 0, 50);
+  const velocity = Math.round(100 * (commitVelocity * 0.6 + prVelocity * 0.4));
   const consistency = Math.round(100 * clamp(params.activeDays90 / 75, 0, 1));
   const breadth = Math.round(100 * clamp((params.languageCount - 1) / 8, 0, 1));
 
@@ -140,11 +205,16 @@ function buildScore(sub: SubScores) {
   return Math.round(clamp(score, 0, 1000));
 }
 
+export type SnapshotResult = {
+  snapshot: Snapshot;
+  rawData: RawGitHubData;
+};
+
 export async function generateSnapshotFromSelection(params: {
   githubLogin: string;
   accessToken: string;
   repos: string[];
-}): Promise<Snapshot> {
+}): Promise<SnapshotResult> {
   const computedAt = new Date();
   const since90 = new Date(computedAt);
   since90.setDate(since90.getDate() - 90);
@@ -187,6 +257,7 @@ export async function generateSnapshotFromSelection(params: {
 
   const countsByDate = new Map<string, number>();
   let commits90 = 0;
+  const allCommits: Array<{ date: string; repo: string }> = [];
   for (const fullName of forCalendar) {
     try {
       const dates = await fetchCommitDatesSince(fullName, params.accessToken, sinceIso, 100);
@@ -194,11 +265,15 @@ export async function generateSnapshotFromSelection(params: {
       for (const d of dates) {
         const day = d.slice(0, 10);
         countsByDate.set(day, (countsByDate.get(day) ?? 0) + 1);
+        allCommits.push({ date: d, repo: fullName });
       }
     } catch {
       // ignore
     }
   }
+
+  // Fetch PR data
+  const prs = await fetchRecentPRs(params.githubLogin, params.accessToken, sinceIso);
 
   const recent: Array<{ date: string; count: number }> = [];
   const start = new Date(computedAt);
@@ -215,7 +290,8 @@ export async function generateSnapshotFromSelection(params: {
   const stars = metas.reduce((acc, r) => acc + r.stars, 0);
   const forks = metas.reduce((acc, r) => acc + r.forks, 0);
 
-  const subScores = computeSubScores({ commits90, activeDays90, languageCount, topLanguagePct, stars, forks });
+  const mergedPRs = prs.filter((p) => p.merged).length;
+  const subScores = computeSubScores({ commits90, activeDays90, languageCount, topLanguagePct, stars, forks, mergedPRs });
   const score = buildScore(subScores);
 
   const repoNodes = metas
@@ -238,11 +314,19 @@ export async function generateSnapshotFromSelection(params: {
     .slice(0, 60);
 
   return {
-    computedAt: computedAt.toISOString(),
-    githubLogin: params.githubLogin,
-    buildScore: score,
-    subScores,
-    calendar: { recent },
-    repos: repoNodes,
+    snapshot: {
+      computedAt: computedAt.toISOString(),
+      githubLogin: params.githubLogin,
+      buildScore: score,
+      subScores,
+      calendar: { recent },
+      repos: repoNodes,
+    },
+    rawData: {
+      raw_repos: metas,
+      raw_commits: allCommits,
+      raw_languages: languageBytes,
+      raw_prs: prs,
+    },
   };
 }
