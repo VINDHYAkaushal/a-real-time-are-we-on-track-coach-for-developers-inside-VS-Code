@@ -1,5 +1,3 @@
-export type * from "../../../backend/src/lib/snapshotTypes";
-
 export type SubScores = {
   consistency: number;
   velocity: number;
@@ -28,4 +26,3 @@ export type Snapshot = {
   calendar: { recent: Array<{ date: string; count: number }> };
   repos: RepoNode[];
 };
-

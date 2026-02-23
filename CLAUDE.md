@@ -24,29 +24,6 @@ DevPulse is an AI-powered developer identity platform. A developer connects thei
 
 ---
 
-## Project Structure
-
-```
-/app
-  /[username]          # Public profile page (no auth required)
-  /api
-    /score/[username]  # BuildScore calculation endpoint
-    /card/[username]   # Embeddable SVG card endpoint
-    /ingest/github     # GitHub data ingestion trigger
-  /dashboard           # Authenticated user dashboard
-  /onboarding          # Post-OAuth setup flow
-/lib
-  /github.ts           # Octokit ingestion logic
-  /score.ts            # BuildScore calculation engine
-  /ai.ts               # AI analysis prompt + LLM call
-  /supabase.ts         # DB client and queries
-/components
-  /profile             # Profile page components
-  /card                # SVG card components
-  /score               # BuildScore ring + breakdown
-```
-
----
 
 ## Database Schema
 

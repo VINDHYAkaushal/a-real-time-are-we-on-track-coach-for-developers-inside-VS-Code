@@ -1,6 +1,4 @@
-export * from "../../../backend/src/lib/githubSnapshot";
-
-import type { Snapshot, SubScores } from "@/lib/snapshotTypes";
+import type { Snapshot, SubScores } from "./snapshotTypes";
 
 function clamp(n: number, min: number, max: number) {
   return Math.max(min, Math.min(max, Number.isFinite(n) ? n : 0));
@@ -86,10 +84,7 @@ async function fetchRepoMeta(fullName: string, token: string): Promise<RepoMeta>
 async function fetchLanguages(fullName: string, token: string): Promise<Record<string, number>> {
   const base = repoApiBase(fullName);
   if (!base) return {};
-  return await gh<Record<string, number>>(
-    `${base}/languages`,
-    token,
-  );
+  return await gh<Record<string, number>>(`${base}/languages`, token);
 }
 
 async function fetchCommitDatesSince(fullName: string, token: string, sinceIso: string, perPage = 100): Promise<string[]> {
@@ -120,7 +115,6 @@ function computeSubScores(params: {
   const consistency = Math.round(100 * clamp(params.activeDays90 / 75, 0, 1));
   const breadth = Math.round(100 * clamp((params.languageCount - 1) / 8, 0, 1));
 
-  // Depth: reward specialization + effort (some commits).
   const depth = Math.round(
     100 *
       clamp(
@@ -130,7 +124,6 @@ function computeSubScores(params: {
       ),
   );
 
-  // Community: proxy via stars+forks (cheap signal).
   const community = Math.round(100 * clamp(logNorm(params.stars + params.forks, 20000), 0, 1));
 
   return { consistency, velocity, breadth, depth, community };
@@ -157,7 +150,6 @@ export async function generateSnapshotFromSelection(params: {
   since90.setDate(since90.getDate() - 90);
   const sinceIso = since90.toISOString();
 
-  // Keep generation bounded.
   const selected = params.repos.slice(0, 20);
   const forCalendar = selected.slice(0, 12);
 
@@ -173,7 +165,6 @@ export async function generateSnapshotFromSelection(params: {
     throw new Error("Could not fetch metadata for any selected repos.");
   }
 
-  // Language mix.
   const languageBytes: Record<string, number> = {};
   for (const m of metas) {
     try {
@@ -194,7 +185,6 @@ export async function generateSnapshotFromSelection(params: {
   const topLanguagePct = languageMix[0]?.pct ?? 0;
   const languageCount = languageMix.filter((l) => l.pct >= 5).length || Math.min(1, languageMix.length);
 
-  // Calendar (commit dates).
   const countsByDate = new Map<string, number>();
   let commits90 = 0;
   for (const fullName of forCalendar) {
@@ -210,7 +200,6 @@ export async function generateSnapshotFromSelection(params: {
     }
   }
 
-  // Fill last 180 days for consistent visuals.
   const recent: Array<{ date: string; count: number }> = [];
   const start = new Date(computedAt);
   start.setDate(start.getDate() - 179);
@@ -257,4 +246,3 @@ export async function generateSnapshotFromSelection(params: {
     repos: repoNodes,
   };
 }
-
