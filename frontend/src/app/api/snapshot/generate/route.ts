@@ -1,6 +1,7 @@
 import { getServerSession } from "next-auth/next";
 
 import { authOptions } from "@/auth";
+import { getUserIdByLogin, isDataFresh } from "@/lib/freshness";
 import { generateSnapshotFromSelection } from "@/lib/githubSnapshot";
 import { saveSnapshot } from "@/lib/snapshotStore";
 
@@ -39,7 +40,20 @@ export async function POST(req: Request) {
   const token = session?.accessToken ?? null;
   if (!login || !token) return new Response("Unauthorized", { status: 401 });
 
-  const body = (await req.json().catch(() => null)) as { email?: unknown } | null;
+  // Check for ?force=true to bypass freshness check
+  const url = new URL(req.url);
+  const force = url.searchParams.get("force") === "true";
+
+  // Freshness check: skip re-ingestion if data is < 24 hours old
+  if (!force) {
+    const userId = await getUserIdByLogin(login);
+    if (userId) {
+      const fresh = await isDataFresh(userId);
+      if (fresh) {
+        return Response.json({ ok: true, cached: true, profileUrl: `/${encodeURIComponent(login)}` });
+      }
+    }
+  }
 
   const repos = await listRecentRepos(token);
   if (!repos.length) return new Response("No repos found for this account", { status: 400 });
@@ -59,5 +73,5 @@ export async function POST(req: Request) {
     return new Response(msg, { status: 502 });
   }
 
-  return Response.json({ ok: true, profileUrl: `/${encodeURIComponent(login)}` });
+  return Response.json({ ok: true, cached: false, profileUrl: `/${encodeURIComponent(login)}` });
 }
