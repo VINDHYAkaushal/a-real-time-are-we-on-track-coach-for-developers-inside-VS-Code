@@ -16,6 +16,10 @@ export type RepoNode = {
   score?: number;
   private?: boolean;
   updatedAt?: string;
+  isFork?: boolean;
+  topics?: string[];
+  hasTests?: boolean;
+  hasCI?: boolean;
 };
 
 export type Snapshot = {
@@ -25,4 +29,13 @@ export type Snapshot = {
   subScores: SubScores;
   calendar: { recent: Array<{ date: string; count: number }> };
   repos: RepoNode[];
+  commitTimingData?: CommitTimingData;
+  forkRatio?: number;
+  topLanguages?: Array<{ name: string; pct: number }>;
+  dataFreshness?: string;
+};
+
+export type CommitTimingData = {
+  hourDistribution: Record<number, number>;
+  dayDistribution: Record<string, number>;
 };

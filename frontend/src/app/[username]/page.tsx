@@ -1,57 +1,304 @@
 import Link from "next/link";
+import type { Metadata } from "next";
 import { getServerSession } from "next-auth";
-import { readLatestSnapshot, readSnapshotHistory } from "@/lib/snapshotStore";
-import type { Snapshot } from "@/lib/snapshotTypes";
+import { readLatestSnapshot, readAIAnalysis } from "@/lib/snapshotStore";
+import type { Snapshot, RepoNode } from "@/lib/snapshotTypes";
 import { authOptions } from "@/auth";
-import { SignOutButton } from "@/components/SignOutButton";
-
-import { ActivityPulse } from "@/components/visuals/ActivityPulse";
-import { BehavioralGalaxy3D } from "@/components/visuals/BehavioralGalaxy3D";
-import { DevOrb3D } from "@/components/visuals/DevOrb3D";
-import { GrowthVectorBeam3D } from "@/components/visuals/GrowthVectorBeam3D";
-import { SkillRadarOrb3D } from "@/components/visuals/SkillRadarOrb3D";
-import { getArchetype, getSkillMirror } from "@/lib/archetype";
-import { mockBuildScore, mockCalendar, mockHistory, mockRepos, mockSubScores } from "@/lib/identityMock";
+import { RefreshProfileButton } from "@/components/RefreshProfileButton";
 import { ShareCardModal } from "@/components/ShareCardModal";
+import { SignOutButton } from "@/components/SignOutButton";
+import { getArchetype, getSkillMirror } from "@/lib/archetype";
+import { mockBuildScore, mockCalendar, mockRepos, mockSubScores } from "@/lib/identityMock";
 
-export async function generateMetadata({
-  params,
-  searchParams,
-}: {
-  params: Promise<{ username: string }>;
-  searchParams?: Promise<Record<string, string | string[] | undefined>>;
-}) {
+export async function generateMetadata({ params }: { params: Promise<{ username: string }> }): Promise<Metadata> {
   const { username: raw } = await params;
   const username = decodeURIComponent(raw || "");
-  const sp = searchParams ? await searchParams : {};
-  const p = sp?.platform;
-  const platform = typeof p === "string" ? p : Array.isArray(p) ? (p[0] ?? "") : "";
 
-  const base = process.env.NEXTAUTH_URL || "http://localhost:3000";
-  const image = `${base}/api/card/${encodeURIComponent(username)}?platform=${encodeURIComponent(platform || "default")}`;
-  const url = `${base}/${encodeURIComponent(username)}${platform ? `?platform=${encodeURIComponent(platform)}` : ""}`;
+  const [snapshot, aiAnalysis] = await Promise.all([
+    readLatestSnapshot(username),
+    readAIAnalysis(username),
+  ]);
+
+  const buildScore = snapshot?.buildScore ?? 0;
+  const description = aiAnalysis?.summary
+    ? aiAnalysis.summary.slice(0, 200)
+    : `DevPulse BuildScore: ${buildScore}/1000. AI-analyzed developer identity from real GitHub activity.`;
+
+  const title = `@${username} — DevPulse`;
 
   return {
-    title: `@${username} — DevPulse`,
-    description: "Public DevPulse identity snapshot.",
+    title,
+    description,
     openGraph: {
-      title: `@${username} — DevPulse`,
-      description: "Public DevPulse identity snapshot.",
-      url,
-      images: [{ url: image, width: 1200, height: 630 }],
+      title,
+      description,
+      type: "profile",
+      url: `/${username}`,
     },
     twitter: {
       card: "summary_large_image",
-      title: `@${username} — DevPulse`,
-      description: "Public DevPulse identity snapshot.",
-      images: [image],
+      title,
+      description,
     },
   };
 }
 
-function clamp01(n: number) {
-  if (!Number.isFinite(n)) return 0;
-  return Math.min(1, Math.max(0, n));
+function timeAgo(isoDate: string): string {
+  const ms = Date.now() - new Date(isoDate).getTime();
+  const mins = Math.floor(ms / 60000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins}m ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  return `${days}d ago`;
+}
+
+function getInitials(name: string): string {
+  return name
+    .split(/[-_.\s]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() ?? "")
+    .join("");
+}
+
+const SCORE_BAR_COLORS: Record<string, string> = {
+  CONSISTENCY: "bg-emerald-400",
+  VELOCITY: "bg-blue-400",
+  DEPTH: "bg-indigo-400",
+  BREADTH: "bg-purple-400",
+  COMMUNITY: "bg-pink-400",
+};
+
+const SCORE_DOT_COLORS: Record<string, string> = {
+  CONSISTENCY: "bg-emerald-400",
+  VELOCITY: "bg-blue-400",
+  DEPTH: "bg-indigo-400",
+  BREADTH: "bg-purple-400",
+  COMMUNITY: "bg-pink-400",
+};
+
+function ContributionHeatmap({ days }: { days: Array<{ date: string; count: number }> }) {
+  // Organize into weeks (columns) x 7 days (rows)
+  const data = days.slice(-182); // ~26 weeks
+  const weeks: Array<Array<{ date: string; count: number }>> = [];
+  let week: Array<{ date: string; count: number }> = [];
+
+  // Pad start to align with correct day-of-week
+  if (data.length > 0) {
+    const firstDay = new Date(data[0].date).getDay();
+    for (let i = 0; i < firstDay; i++) {
+      week.push({ date: "", count: -1 });
+    }
+  }
+
+  for (const d of data) {
+    week.push(d);
+    if (week.length === 7) {
+      weeks.push(week);
+      week = [];
+    }
+  }
+  if (week.length > 0) weeks.push(week);
+
+  const maxCount = Math.max(1, ...data.map((d) => d.count));
+
+  function cellColor(count: number): string {
+    if (count < 0) return "bg-transparent";
+    if (count === 0) return "bg-emerald-900/30";
+    const intensity = count / maxCount;
+    if (intensity < 0.25) return "bg-emerald-800/60";
+    if (intensity < 0.5) return "bg-emerald-600/70";
+    if (intensity < 0.75) return "bg-emerald-500/80";
+    return "bg-emerald-400";
+  }
+
+  // Get month labels
+  const monthLabels: Array<{ label: string; col: number }> = [];
+  let lastMonth = -1;
+  for (let w = 0; w < weeks.length; w++) {
+    for (const d of weeks[w]) {
+      if (!d.date) continue;
+      const month = new Date(d.date).getMonth();
+      if (month !== lastMonth) {
+        monthLabels.push({ label: new Date(d.date).toLocaleString("en", { month: "short" }).charAt(0).toUpperCase(), col: w });
+        lastMonth = month;
+      }
+      break;
+    }
+  }
+
+  return (
+    <div className="overflow-x-auto">
+      {/* Month labels */}
+      <div className="mb-1.5 flex" style={{ paddingLeft: 0 }}>
+        {monthLabels.map((m, i) => {
+          const nextCol = monthLabels[i + 1]?.col ?? weeks.length;
+          const span = nextCol - m.col;
+          return (
+            <div
+              key={`${m.label}-${m.col}`}
+              className="font-mono text-[10px] text-muted-foreground"
+              style={{ width: `${span * 14}px`, flexShrink: 0 }}
+            >
+              {m.label}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Grid */}
+      <div className="flex gap-[2px]">
+        {weeks.map((w, wi) => (
+          <div key={wi} className="flex flex-col gap-[2px]">
+            {w.map((d, di) => (
+              <div
+                key={`${wi}-${di}`}
+                className={`h-[11px] w-[11px] rounded-[2px] ${cellColor(d.count)}`}
+                title={d.date ? `${d.date}: ${d.count} contributions` : ""}
+              />
+            ))}
+            {/* Pad remaining cells if week is incomplete */}
+            {Array.from({ length: 7 - w.length }).map((_, pi) => (
+              <div key={`pad-${pi}`} className="h-[11px] w-[11px]" />
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function SkillRadar({ sub }: { sub: Record<string, number> }) {
+  // Pentagon radar chart
+  const labels = ["TypeScript", "OSS", "Systems", "ML/AI", "Backend", "Frontend"];
+  const values = [
+    sub.depth / 100,
+    sub.community / 100,
+    sub.velocity / 100,
+    sub.breadth / 100,
+    (sub.consistency + sub.depth) / 200,
+    (sub.velocity + sub.breadth) / 200,
+  ];
+
+  const cx = 120;
+  const cy = 120;
+  const r = 80;
+  const rings = 3;
+
+  const angleStep = (2 * Math.PI) / labels.length;
+  const startAngle = -Math.PI / 2;
+
+  function polarToCart(angle: number, radius: number) {
+    return { x: cx + Math.cos(angle) * radius, y: cy + Math.sin(angle) * radius };
+  }
+
+  // Ring polygons
+  const ringPaths = Array.from({ length: rings }, (_, ri) => {
+    const ringR = (r * (ri + 1)) / rings;
+    const points = labels.map((_, i) => {
+      const p = polarToCart(startAngle + i * angleStep, ringR);
+      return `${p.x},${p.y}`;
+    });
+    return points.join(" ");
+  });
+
+  // Data polygon
+  const dataPoints = values.map((v, i) => {
+    const p = polarToCart(startAngle + i * angleStep, r * Math.max(0.05, v));
+    return `${p.x},${p.y}`;
+  });
+
+  // Axis lines
+  const axes = labels.map((_, i) => {
+    const p = polarToCart(startAngle + i * angleStep, r);
+    return { x2: p.x, y2: p.y };
+  });
+
+  // Label positions
+  const labelPos = labels.map((label, i) => {
+    const p = polarToCart(startAngle + i * angleStep, r + 18);
+    return { label, x: p.x, y: p.y };
+  });
+
+  return (
+    <svg viewBox="0 0 240 240" className="h-full w-full">
+      {/* Ring outlines */}
+      {ringPaths.map((points, i) => (
+        <polygon key={i} points={points} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="1" />
+      ))}
+      {/* Axis lines */}
+      {axes.map((a, i) => (
+        <line key={i} x1={cx} y1={cy} x2={a.x2} y2={a.y2} stroke="rgba(255,255,255,0.06)" strokeWidth="1" />
+      ))}
+      {/* Data shape */}
+      <polygon points={dataPoints.join(" ")} fill="rgba(52,211,153,0.15)" stroke="rgb(52,211,153)" strokeWidth="1.5" />
+      {/* Data points */}
+      {values.map((v, i) => {
+        const p = polarToCart(startAngle + i * angleStep, r * Math.max(0.05, v));
+        return <circle key={i} cx={p.x} cy={p.y} r="3" fill="rgb(52,211,153)" />;
+      })}
+      {/* Labels */}
+      {labelPos.map((l) => (
+        <text key={l.label} x={l.x} y={l.y} textAnchor="middle" dominantBaseline="middle" className="fill-muted-foreground font-mono text-[10px]">
+          {l.label}
+        </text>
+      ))}
+    </svg>
+  );
+}
+
+function RepoCard({ repo }: { repo: RepoNode }) {
+  const tags: string[] = [];
+  if (repo.primaryLanguage) tags.push(repo.primaryLanguage);
+  if (repo.topics?.length) {
+    for (const t of repo.topics.slice(0, 2)) {
+      if (!tags.includes(t)) tags.push(t);
+    }
+  }
+  if (repo.isFork) tags.push("Fork");
+
+  return (
+    <a
+      href={repo.url}
+      target="_blank"
+      rel="noreferrer"
+      className="group flex flex-col justify-between rounded-xl border border-border/50 bg-card/40 p-5 transition-all hover:border-primary/30 hover:bg-card/60"
+    >
+      <div>
+        {repo.hasCI && (
+          <div className="mb-2 font-mono text-[10px] uppercase tracking-[0.2em] text-emerald-400/70">
+            <span className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-emerald-400" />
+            {repo.primaryLanguage ?? "Project"}
+            {repo.hasTests && " · tested"}
+          </div>
+        )}
+        <div className="font-mono text-base font-bold tracking-tight text-foreground group-hover:text-primary transition-colors">
+          {repo.name}
+        </div>
+        {repo.description && (
+          <div className="mt-2 text-sm leading-relaxed text-muted-foreground line-clamp-3">
+            {repo.description}
+          </div>
+        )}
+      </div>
+      <div className="mt-4 flex items-center justify-between">
+        <div className="flex flex-wrap gap-1.5">
+          {tags.slice(0, 3).map((t) => (
+            <span key={t} className="rounded border border-border/50 bg-secondary/50 px-2 py-0.5 font-mono text-[10px] text-muted-foreground">
+              {t}
+            </span>
+          ))}
+        </div>
+        {(repo.stars ?? 0) > 0 && (
+          <span className="font-mono text-xs text-amber-400/80">
+            &#9733; {repo.stars!.toLocaleString()}
+          </span>
+        )}
+      </div>
+    </a>
+  );
 }
 
 export default async function ProfilePage({ params }: { params: Promise<{ username: string }> }) {
@@ -61,168 +308,350 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
   const session = await getServerSession(authOptions);
   const isOwner = session?.githubLogin?.toLowerCase() === username.toLowerCase();
 
-  const latest: Snapshot | null = await readLatestSnapshot(username);
-  const historyReal = latest ? await readSnapshotHistory(username, 10) : [];
+  const [latest, aiAnalysis] = await Promise.all([
+    readLatestSnapshot(username),
+    readAIAnalysis(username),
+  ]);
 
   const sub = latest?.subScores ?? mockSubScores(username);
   const buildScore = latest?.buildScore ?? mockBuildScore(sub);
   const calendar = latest?.calendar?.recent ?? mockCalendar(username, 180);
-  const history = historyReal.length
-    ? historyReal.map((h) => ({ computedAt: new Date(h.computedAt), buildScore: h.buildScore, subScores: h.subScores }))
-    : mockHistory(username, 10);
   const repos = latest?.repos?.length ? latest.repos : mockRepos(username, 42);
 
   const archetype = getArchetype(sub);
   const skillMirror = getSkillMirror(sub);
 
-  const toAxis = (v: number) => Math.max(-1, Math.min(1, (v - 50) / 50));
-  const beamPoints = history.map((h) => ({
-    x: toAxis(h.subScores.velocity),
-    y: toAxis(h.subScores.depth),
-    z: toAxis(h.subScores.consistency),
-  }));
+  const totalCommits = calendar.reduce((acc, d) => acc + d.count, 0);
+  // Compute streak from calendar
+  let longestStreak = 0;
+  let currentStreak = 0;
+  for (const day of calendar) {
+    if (day.count > 0) {
+      currentStreak++;
+      if (currentStreak > longestStreak) longestStreak = currentStreak;
+    } else {
+      currentStreak = 0;
+    }
+  }
 
-  const tier = buildScore >= 850 ? "S" : buildScore >= 700 ? "A" : buildScore >= 500 ? "B" : "C";
+  const topRepos = [...repos].sort((a, b) => (b.score ?? b.stars ?? 0) - (a.score ?? a.stars ?? 0)).slice(0, 3);
+  const projectCount = repos.length;
+
+  // Language data from snapshot or derive from repos
+  const topLanguages = latest?.topLanguages ??
+    (() => {
+      const counts: Record<string, number> = {};
+      for (const r of repos) {
+        if (r.primaryLanguage) counts[r.primaryLanguage] = (counts[r.primaryLanguage] ?? 0) + 1;
+      }
+      const total = Object.values(counts).reduce((a, b) => a + b, 0) || 1;
+      return Object.entries(counts)
+        .map(([name, c]) => ({ name, pct: Math.round((c / total) * 100) }))
+        .sort((a, b) => b.pct - a.pct)
+        .slice(0, 5);
+    })();
+
+  const LANG_COLORS: Record<string, string> = {
+    TypeScript: "bg-blue-400",
+    JavaScript: "bg-yellow-400",
+    Python: "bg-emerald-400",
+    Rust: "bg-orange-400",
+    Go: "bg-cyan-400",
+    Java: "bg-red-400",
+    "C++": "bg-purple-400",
+    C: "bg-indigo-400",
+    Ruby: "bg-red-500",
+    Swift: "bg-orange-500",
+    Kotlin: "bg-violet-400",
+    Dart: "bg-sky-400",
+    PHP: "bg-violet-500",
+    HTML: "bg-orange-500",
+    CSS: "bg-blue-500",
+    SQL: "bg-rose-400",
+    Shell: "bg-lime-400",
+    Terraform: "bg-purple-500",
+  };
+
+  const syncLabel = latest?.dataFreshness ? `synced ${timeAgo(latest.dataFreshness)}` : latest ? "synced" : "not synced";
+  const initials = getInitials(username);
+
+  const subScoreEntries: Array<[string, number]> = [
+    ["CONSISTENCY", sub.consistency],
+    ["VELOCITY", sub.velocity],
+    ["DEPTH", sub.depth],
+    ["BREADTH", sub.breadth],
+    ["COMMUNITY", sub.community],
+  ];
 
   return (
-    <div className="min-h-screen bg-black text-white selection:bg-white/20">
-      <div className="pointer-events-none fixed inset-0 opacity-[0.18] [background-image:linear-gradient(rgba(255,255,255,0.06)_1px,transparent_1px),linear-gradient(to_right,rgba(255,255,255,0.06)_1px,transparent_1px)] [background-size:64px_64px]" />
+    <div className="dark min-h-screen bg-background text-foreground font-mono selection:bg-primary/20">
+      {/* Scanline overlay */}
+      <div
+        className="pointer-events-none fixed inset-0 z-50 opacity-[0.03]"
+        style={{
+          backgroundImage: "repeating-linear-gradient(0deg, transparent, transparent 3px, rgba(0,0,0,0.4) 3px, rgba(0,0,0,0.4) 6px)",
+        }}
+      />
+      {/* Grid overlay */}
+      <div
+        className="pointer-events-none fixed inset-0 opacity-[0.06] z-0"
+        style={{
+          backgroundImage: "linear-gradient(var(--border) 1px, transparent 1px), linear-gradient(to right, var(--border) 1px, transparent 1px)",
+          backgroundSize: "64px 64px",
+        }}
+      />
 
-      <main className="relative mx-auto w-full max-w-4xl px-6 py-14">
-        <header className="flex items-center justify-between gap-4">
-          <div className="min-w-0">
-            <div className="text-xs font-semibold tracking-widest text-white/55">DEVPULSE</div>
-            <h1 className="mt-2 truncate text-2xl font-semibold tracking-tight">@{username}</h1>
-            <div className="mt-2 text-sm text-white/55">Behavioral identity snapshot (mock data for now).</div>
-          </div>
-          <div className="shrink-0 flex items-center gap-2">
-            <ShareCardModal username={username} className="hidden sm:inline-flex" />
-            <Link
-              href="/"
-              className="rounded-full border border-white/12 bg-white/5 px-4 py-2 text-xs font-semibold text-white/75 hover:border-white/25 hover:bg-white/10 hover:text-white"
-            >
-              ← Home
+      {/* Top navigation bar */}
+      <nav className="sticky top-0 z-40 border-b border-border/50 bg-background/80 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6">
+          <div className="flex items-center gap-3 text-sm">
+            <Link href="/" className="text-muted-foreground hover:text-primary transition-colors">
+              devpulse.io
             </Link>
+            <span className="text-muted-foreground/40">/</span>
+            <span className="text-foreground">{username}</span>
+            <span className="ml-2 flex items-center gap-1.5 text-xs text-emerald-400">
+              <span className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+              {syncLabel}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <ShareCardModal username={username} buildScore={buildScore} archetype={archetype.label} />
+            {isOwner && <RefreshProfileButton />}
+            {isOwner && <SignOutButton />}
             <a
               href={`https://github.com/${encodeURIComponent(username)}`}
               target="_blank"
-              className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-black hover:bg-zinc-100"
               rel="noreferrer"
+              className="rounded border border-border/50 bg-card/40 px-3 py-1.5 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
             >
-              GitHub →
+              github
             </a>
-            {isOwner && <SignOutButton />}
           </div>
-        </header>
-
-        <div className="mt-4 sm:hidden">
-          <ShareCardModal username={username} className="w-full justify-center" />
         </div>
+      </nav>
 
-        <section className="mt-10 grid gap-6">
-          <div className="relative overflow-hidden rounded-2xl border border-white/12 bg-white/[0.03] p-6">
-            <div className="pointer-events-none absolute inset-0 opacity-[0.45]">
-              <ActivityPulse days={calendar} className="h-full w-full" />
-            </div>
+      <div className="relative z-10 mx-auto max-w-7xl px-4 py-8 sm:px-6">
+        <div className="flex flex-col gap-8 lg:flex-row">
 
-            <div className="relative">
-              <div className="flex items-start justify-between gap-6">
-                <div>
-                  <div className="text-xs font-semibold tracking-widest text-white/55">BUILDSCORE</div>
-                  <div className="mt-2 flex items-baseline gap-3">
-                    <div className="text-5xl font-semibold tracking-tight">{buildScore}</div>
-                    <div className="text-sm font-semibold text-white/70">/ 1000</div>
-                  </div>
+          {/* ─── LEFT SIDEBAR ─── */}
+          <aside className="w-full shrink-0 lg:w-[340px]">
+            <div className="lg:sticky lg:top-20 space-y-8">
+
+              {/* Avatar + identity */}
+              <div>
+                <div className="mb-5 flex h-20 w-20 items-center justify-center rounded-full border-2 border-emerald-400/60 bg-emerald-400/10 text-2xl font-bold text-emerald-400">
+                  {initials}
                 </div>
+                <h1 className="text-2xl font-bold tracking-tight">{username}</h1>
+                <div className="mt-1 text-sm text-muted-foreground">@{username}</div>
+                <p className="mt-4 text-sm leading-relaxed text-muted-foreground italic">
+                  {aiAnalysis?.summary
+                    ? aiAnalysis.summary.split(".").slice(0, 2).join(".") + "."
+                    : archetype.blurb}
+                </p>
+              </div>
 
-                <div className="flex items-end gap-4">
-                  <div className="hidden sm:flex items-center gap-3">
-                    <div className="h-24 w-24 overflow-hidden rounded-2xl border border-white/10 bg-black/25">
-                      <DevOrb3D
-                        className="h-full w-full"
-                        seed={username}
-                        consistency01={clamp01(sub.consistency / 100)}
-                        velocity01={clamp01(sub.velocity / 100)}
-                        breadth01={clamp01(sub.breadth / 100)}
-                        depth01={clamp01(sub.depth / 100)}
-                        community01={clamp01(sub.community / 100)}
+              {/* BuildScore */}
+              <div>
+                <div className="text-[10px] font-semibold uppercase tracking-[0.25em] text-muted-foreground">
+                  BuildScore&trade;
+                </div>
+                <div className="mt-3 flex items-baseline gap-2">
+                  <span className="text-6xl font-black tracking-tighter text-emerald-400" style={{ fontFamily: "var(--font-mono)" }}>
+                    {buildScore}
+                  </span>
+                  <span className="text-lg text-muted-foreground/50">/ 1000</span>
+                </div>
+                <div className="mt-2 inline-block rounded border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.15em] text-emerald-400">
+                  {archetype.label}
+                </div>
+              </div>
+
+              {/* Sub-score bars */}
+              <div className="space-y-3">
+                {subScoreEntries.map(([label, value]) => (
+                  <div key={label}>
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">{label}</span>
+                      <span className="text-xs font-semibold">{value}</span>
+                    </div>
+                    <div className="mt-1 h-1 w-full rounded-full bg-secondary">
+                      <div
+                        className={`h-1 rounded-full ${SCORE_BAR_COLORS[label] ?? "bg-primary"} transition-all duration-700`}
+                        style={{ width: `${value}%` }}
                       />
                     </div>
-                    <div className="h-24 w-24 overflow-hidden rounded-2xl border border-white/10 bg-black/25">
-                      <SkillRadarOrb3D className="h-full w-full" seed={username} subScores={sub} />
-                    </div>
-                  </div>
-
-                  <div className="flex flex-col items-end gap-1">
-                    <div className="text-xs font-semibold tracking-widest text-white/55">TIER</div>
-                    <div className="rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-2xl font-semibold">
-                      {tier}
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="mt-5 grid gap-3 sm:grid-cols-2">
-                <div className="rounded-xl border border-white/10 bg-black/30 p-4">
-                  <div className="text-[11px] font-semibold tracking-widest text-white/55">ARCHETYPE</div>
-                  <div className="mt-2 text-lg font-semibold tracking-tight">{archetype.label}</div>
-                  <div className="mt-1 text-sm leading-6 text-white/65">{archetype.blurb}</div>
-                </div>
-                <div className="rounded-xl border border-white/10 bg-black/30 p-4">
-                  <div className="text-[11px] font-semibold tracking-widest text-white/55">{skillMirror.title}</div>
-                  <div className="mt-2 text-sm leading-6 text-white/75">{skillMirror.message}</div>
-                </div>
-              </div>
-
-              <div className="mt-6 grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
-                {[
-                  ["Consistency", sub.consistency],
-                  ["Velocity", sub.velocity],
-                  ["Breadth", sub.breadth],
-                  ["Depth", sub.depth],
-                  ["Community", sub.community],
-                ].map(([label, value]) => (
-                  <div key={label} className="rounded-xl border border-white/10 bg-black/30 p-3">
-                    <div className="text-[11px] font-semibold tracking-widest text-white/55">{label}</div>
-                    <div className="mt-1 text-xl font-semibold">{value}</div>
                   </div>
                 ))}
               </div>
-            </div>
-          </div>
 
-          <div className="rounded-2xl border border-white/12 bg-white/[0.03] p-6">
-            <div className="flex items-center justify-between gap-4">
-              <div className="text-xs font-semibold tracking-widest text-white/55">GROWTH VECTOR</div>
-              <div className="text-xs text-white/45">X: velocity · Y: depth · Z: consistency</div>
+              {/* Quick stats grid */}
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <div className="text-2xl font-bold text-emerald-400">{totalCommits.toLocaleString()}</div>
+                  <div className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Commits</div>
+                </div>
+                <div>
+                  <div className="text-2xl font-bold text-emerald-400">{longestStreak}</div>
+                  <div className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Day Streak</div>
+                </div>
+                <div>
+                  <div className="text-2xl font-bold text-emerald-400">{projectCount}</div>
+                  <div className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Projects</div>
+                </div>
+                <div>
+                  <div className="text-2xl font-bold text-emerald-400">{topLanguages.length}</div>
+                  <div className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Languages</div>
+                </div>
+              </div>
             </div>
-            <div className="mt-4 h-[170px] overflow-hidden rounded-2xl border border-white/10 bg-black/25">
-              <GrowthVectorBeam3D className="h-full w-full" seed={username} points={beamPoints} />
-            </div>
-          </div>
+          </aside>
 
-          <div className="rounded-2xl border border-white/12 bg-white/[0.03] p-6">
-            <div className="flex items-center justify-between gap-4">
-              <div className="text-xs font-semibold tracking-widest text-white/55">BEHAVIORAL GALAXY</div>
-              <div className="text-xs text-white/45">rotate · explore clusters</div>
-            </div>
-            <div className="mt-4 h-[320px] overflow-hidden rounded-2xl border border-white/10 bg-black/25">
-              <BehavioralGalaxy3D className="h-full w-full" seed={username} repos={repos} />
-            </div>
-            <div className="mt-3 grid grid-cols-2 gap-2 text-xs text-white/55 sm:grid-cols-4">
-              <div className="rounded-lg border border-white/10 bg-black/20 px-2 py-1">Frontend</div>
-              <div className="rounded-lg border border-white/10 bg-black/20 px-2 py-1">Backend</div>
-              <div className="rounded-lg border border-white/10 bg-black/20 px-2 py-1">Infra</div>
-              <div className="rounded-lg border border-white/10 bg-black/20 px-2 py-1">ML/Data</div>
-            </div>
-          </div>
-        </section>
+          {/* ─── MAIN CONTENT ─── */}
+          <main className="min-w-0 flex-1 space-y-6">
 
-        <footer className="mt-14 text-xs text-white/45">
-          <div>DevPulse — Behavioral Identity Engine for Developers.</div>
+            {/* AI Analysis — the hook */}
+            {aiAnalysis ? (
+              <section className="rounded-xl border border-emerald-400/20 bg-emerald-400/[0.03] p-6">
+                <div className="mb-4 flex items-center gap-3">
+                  <div className="h-px w-6 bg-emerald-400/30" />
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.25em] text-emerald-400/70">AI Analysis</span>
+                </div>
+                <p className="text-[15px] leading-relaxed text-foreground/90">
+                  {aiAnalysis.summary}
+                </p>
+                {aiAnalysis.strengths.length > 0 && (
+                  <div className="mt-5 space-y-2.5">
+                    <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">Key Strengths</div>
+                    {aiAnalysis.strengths.map((s, i) => (
+                      <div key={i} className="flex gap-3 text-sm leading-relaxed text-muted-foreground">
+                        <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />
+                        <span>{s}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {aiAnalysis.workStyle && (
+                  <div className="mt-5 border-t border-border/30 pt-4">
+                    <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">Work Style</div>
+                    <p className="mt-2 text-sm leading-relaxed text-muted-foreground italic">{aiAnalysis.workStyle}</p>
+                  </div>
+                )}
+              </section>
+            ) : (
+              <section className="rounded-xl border border-border/30 bg-card/20 p-6">
+                <div className="mb-3 flex items-center gap-3">
+                  <div className="h-px w-6 bg-border/50" />
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.25em] text-muted-foreground">AI Analysis</span>
+                </div>
+                <p className="text-sm text-muted-foreground/60 italic">
+                  {isOwner
+                    ? "Hit \"refresh\" to generate your AI-powered engineering character analysis."
+                    : "AI analysis has not been generated yet."}
+                </p>
+              </section>
+            )}
+
+            {/* Build Activity heatmap */}
+            <section className="rounded-xl border border-border/50 bg-card/40 p-6">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <h2 className="text-lg font-bold tracking-tight">Build Activity</h2>
+                  <p className="mt-1 text-xs text-muted-foreground">Cross-platform commits, solves & builds — last 6 months</p>
+                </div>
+                <div className="flex gap-6 text-right">
+                  <div>
+                    <div className="text-2xl font-bold text-foreground">{longestStreak}</div>
+                    <div className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Day Streak</div>
+                  </div>
+                  <div>
+                    <div className="text-2xl font-bold text-foreground">{totalCommits.toLocaleString()}</div>
+                    <div className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Total Actions</div>
+                  </div>
+                </div>
+              </div>
+              <div className="mt-5">
+                <ContributionHeatmap days={calendar} />
+              </div>
+            </section>
+
+            {/* Skill Fingerprint + Languages row */}
+            <div className="grid gap-6 md:grid-cols-2">
+              {/* Skill Fingerprint */}
+              <section className="rounded-xl border border-border/50 bg-card/40 p-6">
+                <h2 className="text-lg font-bold tracking-tight">Skill Fingerprint</h2>
+                <p className="mt-1 text-xs text-muted-foreground">Unique to you — based on verified usage</p>
+                <div className="mt-4 flex items-center justify-center">
+                  <div className="h-52 w-52">
+                    <SkillRadar sub={sub} />
+                  </div>
+                </div>
+              </section>
+
+              {/* Languages */}
+              <section className="rounded-xl border border-border/50 bg-card/40 p-6">
+                <h2 className="text-lg font-bold tracking-tight">Languages</h2>
+                <p className="mt-1 text-xs text-muted-foreground">Verified by commit analysis — not self-reported</p>
+                <div className="mt-5 space-y-4">
+                  {topLanguages.map((lang) => (
+                    <div key={lang.name}>
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm font-semibold">{lang.name}</span>
+                        <span className="text-xs text-muted-foreground">{lang.pct}%</span>
+                      </div>
+                      <div className="mt-1 h-0.5 w-full rounded-full bg-secondary">
+                        <div
+                          className={`h-0.5 rounded-full ${LANG_COLORS[lang.name] ?? "bg-primary"} transition-all duration-700`}
+                          style={{ width: `${lang.pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            </div>
+
+            {/* Top Artifacts */}
+            <section>
+              <div className="mb-4 flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="h-px flex-1 bg-border/50" style={{ width: 24 }} />
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.25em] text-muted-foreground">Top Artifacts</span>
+                </div>
+                <Link
+                  href={`https://github.com/${encodeURIComponent(username)}?tab=repositories`}
+                  target="_blank"
+                  className="text-xs text-muted-foreground hover:text-primary transition-colors"
+                >
+                  View all &rarr;
+                </Link>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {topRepos.map((repo) => (
+                  <RepoCard key={repo.name} repo={repo} />
+                ))}
+              </div>
+            </section>
+
+            {/* Skill Mirror (coaching) */}
+            <section className="rounded-xl border border-border/50 bg-card/40 p-6">
+              <div className="flex items-center gap-3 mb-3">
+                <div className="h-px flex-1 bg-border/50" style={{ width: 24 }} />
+                <span className="text-[10px] font-semibold uppercase tracking-[0.25em] text-muted-foreground">{skillMirror.title}</span>
+              </div>
+              <p className="text-sm leading-relaxed text-muted-foreground">{skillMirror.message}</p>
+            </section>
+          </main>
+        </div>
+
+        {/* Footer */}
+        <footer className="mt-16 border-t border-border/30 pt-6 pb-8 text-center">
+          <div className="text-[10px] uppercase tracking-[0.3em] text-muted-foreground/50">
+            DevPulse — Behavioral Identity Engine for Developers
+          </div>
         </footer>
-      </main>
+      </div>
     </div>
   );
 }
-

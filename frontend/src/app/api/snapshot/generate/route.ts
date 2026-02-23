@@ -1,8 +1,10 @@
 import { getServerSession } from "next-auth/next";
 
 import { authOptions } from "@/auth";
+import { generateAIAnalysis } from "@/lib/ai";
+import { getUserIdByLogin, isDataFresh } from "@/lib/freshness";
 import { generateSnapshotFromSelection } from "@/lib/githubSnapshot";
-import { saveSnapshot } from "@/lib/snapshotStore";
+import { saveSnapshot, storeAIAnalysis } from "@/lib/snapshotStore";
 
 export const runtime = "nodejs";
 
@@ -39,7 +41,20 @@ export async function POST(req: Request) {
   const token = session?.accessToken ?? null;
   if (!login || !token) return new Response("Unauthorized", { status: 401 });
 
-  const body = (await req.json().catch(() => null)) as { email?: unknown } | null;
+  // Check for ?force=true to bypass freshness check
+  const url = new URL(req.url);
+  const force = url.searchParams.get("force") === "true";
+
+  // Freshness check: skip re-ingestion if data is < 24 hours old
+  if (!force) {
+    const userId = await getUserIdByLogin(login);
+    if (userId) {
+      const fresh = await isDataFresh(userId);
+      if (fresh) {
+        return Response.json({ ok: true, cached: true, profileUrl: `/${encodeURIComponent(login)}` });
+      }
+    }
+  }
 
   const repos = await listRecentRepos(token);
   if (!repos.length) return new Response("No repos found for this account", { status: 400 });
@@ -54,10 +69,21 @@ export async function POST(req: Request) {
       repos: selected,
     });
     await saveSnapshot(login, snapshot, rawData);
+
+    // Run AI analysis (non-blocking — don't fail the whole request if AI is down)
+    const userId = await getUserIdByLogin(login);
+    if (userId) {
+      try {
+        const analysis = await generateAIAnalysis(rawData, snapshot.subScores);
+        await storeAIAnalysis(userId, analysis);
+      } catch (aiErr) {
+        console.error("[generate] AI analysis failed (non-fatal):", aiErr instanceof Error ? aiErr.message : aiErr);
+      }
+    }
   } catch (e) {
     const msg = e instanceof Error ? e.message : "Snapshot generation failed";
     return new Response(msg, { status: 502 });
   }
 
-  return Response.json({ ok: true, profileUrl: `/${encodeURIComponent(login)}` });
+  return Response.json({ ok: true, cached: false, profileUrl: `/${encodeURIComponent(login)}` });
 }

@@ -1,6 +1,7 @@
 import { supabase } from "./supabase";
 import type { Snapshot, SubScores } from "./snapshotTypes";
 import type { RawGitHubData } from "./githubSnapshot";
+import type { AIAnalysis } from "./ai";
 
 /** Look up the internal user UUID from their GitHub username. */
 async function getUserId(username: string): Promise<string | null> {
@@ -22,6 +23,13 @@ export async function storeGitHubData(userId: string, raw: RawGitHubData) {
     raw_commits: raw.raw_commits,
     raw_languages: raw.raw_languages,
     raw_prs: raw.raw_prs,
+    raw_review_comments: raw.raw_review_comments ?? [],
+    raw_commit_messages: raw.raw_commit_messages ?? [],
+    raw_repo_structures: raw.raw_repo_structures ?? [],
+    raw_readme_snippets: raw.raw_readme_snippets ?? [],
+    raw_commit_timing: raw.raw_commit_timing ?? {},
+    raw_contribution_calendar: raw.raw_contribution_calendar ?? [],
+    raw_repo_metadata_extended: raw.raw_repo_metadata_extended ?? [],
   });
   if (error) console.error("[snapshotStore] failed to store github_data:", error.message);
 }
@@ -43,6 +51,59 @@ export async function storeScores(userId: string, total: number, sub: SubScores)
     community: Math.round(sub.community * 1),       // 0-100 → 0-100
   });
   if (error) console.error("[snapshotStore] failed to store scores:", error.message);
+}
+
+/** Persist AI analysis to the profiles table. */
+export async function storeAIAnalysis(userId: string, analysis: AIAnalysis) {
+  // Upsert: update if profile exists, insert if not
+  const { data: existing } = await supabase
+    .from("profiles")
+    .select("id")
+    .eq("user_id", userId)
+    .single();
+
+  if (existing) {
+    const { error } = await supabase
+      .from("profiles")
+      .update({
+        ai_summary: analysis.summary,
+        ai_strengths: analysis.strengths,
+        ai_work_style: analysis.workStyle,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("user_id", userId);
+    if (error) console.error("[snapshotStore] failed to update AI analysis:", error.message);
+  } else {
+    const { error } = await supabase
+      .from("profiles")
+      .insert({
+        user_id: userId,
+        ai_summary: analysis.summary,
+        ai_strengths: analysis.strengths,
+        ai_work_style: analysis.workStyle,
+      });
+    if (error) console.error("[snapshotStore] failed to insert AI analysis:", error.message);
+  }
+}
+
+/** Read AI analysis from the profiles table. */
+export async function readAIAnalysis(login: string): Promise<AIAnalysis | null> {
+  const userId = await getUserId(login);
+  if (!userId) return null;
+
+  const { data } = await supabase
+    .from("profiles")
+    .select("ai_summary, ai_strengths, ai_work_style")
+    .eq("user_id", userId)
+    .single();
+
+  if (!data?.ai_summary) return null;
+
+  return {
+    summary: data.ai_summary,
+    strengths: Array.isArray(data.ai_strengths) ? data.ai_strengths : [],
+    workStyle: data.ai_work_style ?? "",
+  };
 }
 
 /** Save a full snapshot: raw GitHub data + scores. */
@@ -114,16 +175,60 @@ export async function readLatestSnapshot(login: string): Promise<Snapshot | null
     language: string | null; stars: number; forks: number;
     private: boolean; updatedAt: string;
   }>;
-  const repos = rawRepos.slice(0, 60).map((r) => ({
-    name: r.name,
-    url: r.htmlUrl,
-    description: r.description,
-    primaryLanguage: r.language,
-    stars: r.stars,
-    forks: r.forks,
-    private: r.private,
-    updatedAt: r.updatedAt,
-  }));
+
+  // Build lookup maps from extended metadata and structures
+  const extendedMetas = (ghData?.raw_repo_metadata_extended ?? []) as Array<{
+    fullName: string; isFork: boolean; topics: string[];
+  }>;
+  const extMetaByName = new Map<string, { isFork: boolean; topics: string[] }>();
+  for (const ext of extendedMetas) {
+    const shortName = ext.fullName?.split("/")[1];
+    if (shortName) extMetaByName.set(shortName, ext);
+  }
+
+  const structures = (ghData?.raw_repo_structures ?? []) as Array<{
+    repo: string; hasTests: boolean; hasCI: boolean;
+  }>;
+  const structByName = new Map<string, { hasTests: boolean; hasCI: boolean }>();
+  for (const s of structures) {
+    const shortName = s.repo?.split("/")[1];
+    if (shortName) structByName.set(shortName, s);
+  }
+
+  const repos = rawRepos.slice(0, 60).map((r) => {
+    const ext = extMetaByName.get(r.name);
+    const struct = structByName.get(r.name);
+    return {
+      name: r.name,
+      url: r.htmlUrl,
+      description: r.description,
+      primaryLanguage: r.language,
+      stars: r.stars,
+      forks: r.forks,
+      private: r.private,
+      updatedAt: r.updatedAt,
+      isFork: ext?.isFork,
+      topics: ext?.topics,
+      hasTests: struct?.hasTests,
+      hasCI: struct?.hasCI,
+    };
+  });
+
+  // Compute additional snapshot fields
+  const commitTimingData = ghData?.raw_commit_timing as import("./snapshotTypes").CommitTimingData | undefined;
+  const forkCount = extendedMetas.filter((e) => e.isFork).length;
+  const forkRatio = extendedMetas.length > 0 ? forkCount / extendedMetas.length : undefined;
+
+  const rawLangs = (ghData?.raw_languages ?? {}) as Record<string, number>;
+  const totalBytes = Object.values(rawLangs).reduce((acc, v) => acc + v, 0);
+  const topLanguages = totalBytes > 0
+    ? Object.entries(rawLangs)
+        .map(([name, bytes]) => ({ name, pct: Math.round((bytes / totalBytes) * 1000) / 10 }))
+        .sort((a, b) => b.pct - a.pct)
+        .slice(0, 5)
+    : undefined;
+
+  const dataFreshness = ghData?.ingested_at ?? undefined;
 
   return {
     computedAt: scoreData.calculated_at ?? ghData?.ingested_at ?? new Date().toISOString(),
@@ -132,6 +237,10 @@ export async function readLatestSnapshot(login: string): Promise<Snapshot | null
     subScores,
     calendar: { recent },
     repos,
+    commitTimingData: commitTimingData ?? undefined,
+    forkRatio,
+    topLanguages,
+    dataFreshness,
   };
 }
 

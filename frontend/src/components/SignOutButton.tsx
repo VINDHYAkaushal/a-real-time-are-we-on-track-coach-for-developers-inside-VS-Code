@@ -7,9 +7,9 @@ export function SignOutButton() {
     <button
       type="button"
       onClick={() => signOut({ callbackUrl: "/" })}
-      className="rounded-full border border-white/12 bg-white/5 px-4 py-2 text-xs font-semibold text-white/75 hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-400"
+      className="rounded border border-border/50 bg-card/40 px-3 py-1.5 font-mono text-xs text-muted-foreground transition-colors hover:border-red-500/40 hover:text-red-400"
     >
-      Sign out
+      sign out
     </button>
   );
 }
