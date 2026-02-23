@@ -1,12 +1,47 @@
 import Link from "next/link";
+import type { Metadata } from "next";
 import { getServerSession } from "next-auth";
-import { readLatestSnapshot } from "@/lib/snapshotStore";
+import { readLatestSnapshot, readAIAnalysis } from "@/lib/snapshotStore";
 import type { Snapshot, RepoNode } from "@/lib/snapshotTypes";
 import { authOptions } from "@/auth";
 import { RefreshProfileButton } from "@/components/RefreshProfileButton";
+import { ShareCardModal } from "@/components/ShareCardModal";
 import { SignOutButton } from "@/components/SignOutButton";
 import { getArchetype, getSkillMirror } from "@/lib/archetype";
 import { mockBuildScore, mockCalendar, mockRepos, mockSubScores } from "@/lib/identityMock";
+
+export async function generateMetadata({ params }: { params: Promise<{ username: string }> }): Promise<Metadata> {
+  const { username: raw } = await params;
+  const username = decodeURIComponent(raw || "");
+
+  const [snapshot, aiAnalysis] = await Promise.all([
+    readLatestSnapshot(username),
+    readAIAnalysis(username),
+  ]);
+
+  const buildScore = snapshot?.buildScore ?? 0;
+  const description = aiAnalysis?.summary
+    ? aiAnalysis.summary.slice(0, 200)
+    : `DevPulse BuildScore: ${buildScore}/1000. AI-analyzed developer identity from real GitHub activity.`;
+
+  const title = `@${username} — DevPulse`;
+
+  return {
+    title,
+    description,
+    openGraph: {
+      title,
+      description,
+      type: "profile",
+      url: `/${username}`,
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+    },
+  };
+}
 
 function timeAgo(isoDate: string): string {
   const ms = Date.now() - new Date(isoDate).getTime();
@@ -273,7 +308,10 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
   const session = await getServerSession(authOptions);
   const isOwner = session?.githubLogin?.toLowerCase() === username.toLowerCase();
 
-  const latest: Snapshot | null = await readLatestSnapshot(username);
+  const [latest, aiAnalysis] = await Promise.all([
+    readLatestSnapshot(username),
+    readAIAnalysis(username),
+  ]);
 
   const sub = latest?.subScores ?? mockSubScores(username);
   const buildScore = latest?.buildScore ?? mockBuildScore(sub);
@@ -378,6 +416,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
             </span>
           </div>
           <div className="flex items-center gap-2">
+            <ShareCardModal username={username} buildScore={buildScore} archetype={archetype.label} />
             {isOwner && <RefreshProfileButton />}
             {isOwner && <SignOutButton />}
             <a
@@ -406,11 +445,11 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
                 </div>
                 <h1 className="text-2xl font-bold tracking-tight">{username}</h1>
                 <div className="mt-1 text-sm text-muted-foreground">@{username}</div>
-                {archetype && (
-                  <p className="mt-4 text-sm leading-relaxed text-muted-foreground italic">
-                    {archetype.blurb}
-                  </p>
-                )}
+                <p className="mt-4 text-sm leading-relaxed text-muted-foreground italic">
+                  {aiAnalysis?.summary
+                    ? aiAnalysis.summary.split(".").slice(0, 2).join(".") + "."
+                    : archetype.blurb}
+                </p>
               </div>
 
               {/* BuildScore */}
@@ -471,6 +510,48 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
 
           {/* ─── MAIN CONTENT ─── */}
           <main className="min-w-0 flex-1 space-y-6">
+
+            {/* AI Analysis — the hook */}
+            {aiAnalysis ? (
+              <section className="rounded-xl border border-emerald-400/20 bg-emerald-400/[0.03] p-6">
+                <div className="mb-4 flex items-center gap-3">
+                  <div className="h-px w-6 bg-emerald-400/30" />
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.25em] text-emerald-400/70">AI Analysis</span>
+                </div>
+                <p className="text-[15px] leading-relaxed text-foreground/90">
+                  {aiAnalysis.summary}
+                </p>
+                {aiAnalysis.strengths.length > 0 && (
+                  <div className="mt-5 space-y-2.5">
+                    <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">Key Strengths</div>
+                    {aiAnalysis.strengths.map((s, i) => (
+                      <div key={i} className="flex gap-3 text-sm leading-relaxed text-muted-foreground">
+                        <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />
+                        <span>{s}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {aiAnalysis.workStyle && (
+                  <div className="mt-5 border-t border-border/30 pt-4">
+                    <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">Work Style</div>
+                    <p className="mt-2 text-sm leading-relaxed text-muted-foreground italic">{aiAnalysis.workStyle}</p>
+                  </div>
+                )}
+              </section>
+            ) : (
+              <section className="rounded-xl border border-border/30 bg-card/20 p-6">
+                <div className="mb-3 flex items-center gap-3">
+                  <div className="h-px w-6 bg-border/50" />
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.25em] text-muted-foreground">AI Analysis</span>
+                </div>
+                <p className="text-sm text-muted-foreground/60 italic">
+                  {isOwner
+                    ? "Hit \"refresh\" to generate your AI-powered engineering character analysis."
+                    : "AI analysis has not been generated yet."}
+                </p>
+              </section>
+            )}
 
             {/* Build Activity heatmap */}
             <section className="rounded-xl border border-border/50 bg-card/40 p-6">

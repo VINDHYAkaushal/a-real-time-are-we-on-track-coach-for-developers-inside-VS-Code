@@ -1,9 +1,10 @@
 import { getServerSession } from "next-auth/next";
 
 import { authOptions } from "@/auth";
+import { generateAIAnalysis } from "@/lib/ai";
 import { getUserIdByLogin, isDataFresh } from "@/lib/freshness";
 import { generateSnapshotFromSelection } from "@/lib/githubSnapshot";
-import { saveSnapshot } from "@/lib/snapshotStore";
+import { saveSnapshot, storeAIAnalysis } from "@/lib/snapshotStore";
 
 export const runtime = "nodejs";
 
@@ -68,6 +69,17 @@ export async function POST(req: Request) {
       repos: selected,
     });
     await saveSnapshot(login, snapshot, rawData);
+
+    // Run AI analysis (non-blocking — don't fail the whole request if AI is down)
+    const userId = await getUserIdByLogin(login);
+    if (userId) {
+      try {
+        const analysis = await generateAIAnalysis(rawData, snapshot.subScores);
+        await storeAIAnalysis(userId, analysis);
+      } catch (aiErr) {
+        console.error("[generate] AI analysis failed (non-fatal):", aiErr instanceof Error ? aiErr.message : aiErr);
+      }
+    }
   } catch (e) {
     const msg = e instanceof Error ? e.message : "Snapshot generation failed";
     return new Response(msg, { status: 502 });

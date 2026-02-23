@@ -1,6 +1,7 @@
 import { supabase } from "./supabase";
 import type { Snapshot, SubScores } from "./snapshotTypes";
 import type { RawGitHubData } from "./githubSnapshot";
+import type { AIAnalysis } from "./ai";
 
 /** Look up the internal user UUID from their GitHub username. */
 async function getUserId(username: string): Promise<string | null> {
@@ -50,6 +51,59 @@ export async function storeScores(userId: string, total: number, sub: SubScores)
     community: Math.round(sub.community * 1),       // 0-100 → 0-100
   });
   if (error) console.error("[snapshotStore] failed to store scores:", error.message);
+}
+
+/** Persist AI analysis to the profiles table. */
+export async function storeAIAnalysis(userId: string, analysis: AIAnalysis) {
+  // Upsert: update if profile exists, insert if not
+  const { data: existing } = await supabase
+    .from("profiles")
+    .select("id")
+    .eq("user_id", userId)
+    .single();
+
+  if (existing) {
+    const { error } = await supabase
+      .from("profiles")
+      .update({
+        ai_summary: analysis.summary,
+        ai_strengths: analysis.strengths,
+        ai_work_style: analysis.workStyle,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("user_id", userId);
+    if (error) console.error("[snapshotStore] failed to update AI analysis:", error.message);
+  } else {
+    const { error } = await supabase
+      .from("profiles")
+      .insert({
+        user_id: userId,
+        ai_summary: analysis.summary,
+        ai_strengths: analysis.strengths,
+        ai_work_style: analysis.workStyle,
+      });
+    if (error) console.error("[snapshotStore] failed to insert AI analysis:", error.message);
+  }
+}
+
+/** Read AI analysis from the profiles table. */
+export async function readAIAnalysis(login: string): Promise<AIAnalysis | null> {
+  const userId = await getUserId(login);
+  if (!userId) return null;
+
+  const { data } = await supabase
+    .from("profiles")
+    .select("ai_summary, ai_strengths, ai_work_style")
+    .eq("user_id", userId)
+    .single();
+
+  if (!data?.ai_summary) return null;
+
+  return {
+    summary: data.ai_summary,
+    strengths: Array.isArray(data.ai_strengths) ? data.ai_strengths : [],
+    workStyle: data.ai_work_style ?? "",
+  };
 }
 
 /** Save a full snapshot: raw GitHub data + scores. */
