@@ -1,0 +1,41 @@
+export type SessionMode = "OnTrack" | "Looping" | "Drifting";
+
+export type CommandKind = "test" | "build" | "lint" | "typecheck" | "format" | "other";
+
+export type IntentEventType =
+  | "SESSION_STARTED"
+  | "INTENT_SET"
+  | "ASK_PROMPT"
+  | "ASK_RESPONSE"
+  | "ASK_ERROR"
+  | "DIAGNOSTICS_SNAPSHOT"
+  | "EDITOR_CHURN_SNAPSHOT"
+  | "OPTIMIZER_STATE_SNAPSHOT"
+  | "GIT_DIFF_SNAPSHOT"
+  | "FILE_ACTIVITY_SNAPSHOT"
+  | "COMMAND_RAN"
+  | "ACCEPTANCE_EVENT"
+  | "NUDGE_SHOWN"
+  | "NUDGE_DISMISSED";
+
+export type TelemetryEvent = {
+  ts: string; // ISO
+  type: IntentEventType;
+  payload: Record<string, unknown>;
+};
+
+export type OptimizerState = {
+  mode: SessionMode;
+  iteration: number;
+  rollingLeverage: number;
+  pConverging: number; // 0..1, probability-like score
+  globalIntent: string | null;
+  localIntent: string | null;
+  similarity: number;
+  churn: number; // editor churn (chars inserted+deleted) since last step
+  progress: number; // 0..1
+  cost: number; // 0..1 (normalized churn)
+  note: string;
+  trajectory: Array<{ step: number; p: number; mode: SessionMode }>;
+};
+

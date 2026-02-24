@@ -24,3 +24,9 @@ frontend/.next-prod/
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# VS Code extension build artifacts
+extension/out/
+extension/*.vsix
+extension/.vscode/
+extension/node_modules/

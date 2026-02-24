@@ -1,0 +1,89 @@
+{
+  "name": "prompt-leverage-extension",
+  "displayName": "Prompt Leverage",
+  "description": "Telemetry-only optimizer layer for AI-assisted coding sessions.",
+  "version": "0.0.1",
+  "publisher": "sploink-ai",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": ["Other"],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "promptLeverage.setToken",
+        "title": "Prompt Leverage: Set Telemetry Token"
+      },
+      {
+        "command": "promptLeverage.openAsk",
+        "title": "Prompt Leverage: Ask"
+      },
+      {
+        "command": "promptLeverage.openPanel",
+        "title": "Prompt Leverage: Open Panel"
+      },
+      {
+        "command": "promptLeverage.openHud",
+        "title": "Prompt Leverage: Open HUD"
+      },
+      {
+        "command": "promptLeverage.ignoreNudge",
+        "title": "Prompt Leverage: Ignore Nudge"
+      }
+    ],
+    "configuration": {
+      "title": "Prompt Leverage",
+      "properties": {
+        "promptLeverage.serverUrl": {
+          "type": "string",
+          "default": "http://localhost:3000",
+          "description": "Base URL of the DevPulse server (used for /api/telemetry/*)."
+        },
+        "promptLeverage.token": {
+          "type": "string",
+          "default": "",
+          "description": "Bearer token minted from /api/telemetry/token (store locally)."
+        },
+        "promptLeverage.flushIntervalMs": {
+          "type": "number",
+          "default": 5000,
+          "description": "How often to flush buffered telemetry events."
+        }
+      }
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "promptLeverage",
+          "title": "Prompt Leverage",
+          "icon": "media/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "promptLeverage": [
+        {
+          "type": "webview",
+          "id": "promptLeverage.view",
+          "name": "Prompt Leverage"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p .",
+    "watch": "tsc -watch -p .",
+    "package": "npx @vscode/vsce package"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.30",
+    "@types/vscode": "^1.90.0",
+    "typescript": "^5.6.3",
+    "@vscode/vsce": "^2.26.1"
+  }
+}
+
