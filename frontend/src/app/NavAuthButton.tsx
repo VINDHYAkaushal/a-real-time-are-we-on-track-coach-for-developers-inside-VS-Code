@@ -2,11 +2,14 @@
 
 import * as React from "react";
 import { signIn, useSession } from "next-auth/react";
+import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 
 export function NavAuthButton() {
   const { data: session, status } = useSession();
   const login = session?.githubLogin ?? null;
+  const pathname = usePathname();
+  const callbackUrl = pathname === "/extension" ? "/extension" : "/welcome";
 
   if (status === "loading") {
     return (
@@ -20,7 +23,7 @@ export function NavAuthButton() {
     return (
       <button
         type="button"
-        onClick={() => signIn("github", { callbackUrl: "/welcome" })}
+        onClick={() => signIn("github", { callbackUrl })}
         className={cn(
           "border-glow inline-flex items-center gap-2 rounded-lg border border-primary/50 bg-primary/10 px-4 py-2",
           "font-mono text-xs text-primary transition-all duration-300",

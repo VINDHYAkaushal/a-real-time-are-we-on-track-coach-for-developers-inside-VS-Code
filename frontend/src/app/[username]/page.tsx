@@ -418,6 +418,14 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
           <div className="flex items-center gap-2">
             <ShareCardModal username={username} buildScore={buildScore} archetype={archetype.label} />
             {isOwner && <RefreshProfileButton />}
+            {isOwner && (
+              <Link
+                href="/extension"
+                className="rounded border border-border/50 bg-card/40 px-3 py-1.5 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
+              >
+                extension
+              </Link>
+            )}
             {isOwner && <SignOutButton />}
             <a
               href={`https://github.com/${encodeURIComponent(username)}`}

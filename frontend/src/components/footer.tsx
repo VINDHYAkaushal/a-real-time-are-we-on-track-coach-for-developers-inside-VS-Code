@@ -1,6 +1,8 @@
-import { Github, Heart, ExternalLink } from "lucide-react"
+import Link from "next/link"
+import { Github, Heart, ExternalLink, Plug } from "lucide-react"
 
 const links = [
+  { label: "Extension", href: "/extension", handle: "devpulse.io/extension", icon: Plug, internal: true },
   { label: "GitHub", href: "https://github.com", handle: "github.com/devpulse", icon: Github },
 ]
 
@@ -46,23 +48,40 @@ export function DevPulseFooter() {
             </p>
             <div className="space-y-2">
               {links.map((link, index) => (
-                <a
-                  key={link.label}
-                  href={link.href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="group flex items-center justify-between gap-4 rounded-xl border border-transparent p-4 transition-all duration-300 lg:flex-row-reverse active:bg-secondary/30 hover:border-border/50 hover:bg-card/50 glass animate-fade-in"
-                  style={{ animationDelay: `${index * 100 + 400}ms` }}
-                >
-                  <div className="flex items-center gap-3 lg:flex-row-reverse">
-                    <link.icon className="h-5 w-5 text-muted-foreground transition-all duration-300 group-hover:text-primary group-hover:scale-110" />
-                    <span className="font-mono text-sm font-medium transition-colors group-hover:text-gradient">
-                      {link.label}
-                    </span>
-                    <ExternalLink className="h-3 w-3 text-muted-foreground/50 opacity-0 transition-all duration-300 group-hover:opacity-100 group-hover:translate-x-1" />
-                  </div>
-                  <span className="font-mono text-xs text-muted-foreground truncate">{link.handle}</span>
-                </a>
+                link.internal ? (
+                  <Link
+                    key={link.label}
+                    href={link.href}
+                    className="group flex items-center justify-between gap-4 rounded-xl border border-transparent p-4 transition-all duration-300 lg:flex-row-reverse active:bg-secondary/30 hover:border-border/50 hover:bg-card/50 glass animate-fade-in"
+                    style={{ animationDelay: `${index * 100 + 400}ms` }}
+                  >
+                    <div className="flex items-center gap-3 lg:flex-row-reverse">
+                      <link.icon className="h-5 w-5 text-muted-foreground transition-all duration-300 group-hover:text-primary group-hover:scale-110" />
+                      <span className="font-mono text-sm font-medium transition-colors group-hover:text-gradient">
+                        {link.label}
+                      </span>
+                    </div>
+                    <span className="font-mono text-xs text-muted-foreground truncate">{link.handle}</span>
+                  </Link>
+                ) : (
+                  <a
+                    key={link.label}
+                    href={link.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="group flex items-center justify-between gap-4 rounded-xl border border-transparent p-4 transition-all duration-300 lg:flex-row-reverse active:bg-secondary/30 hover:border-border/50 hover:bg-card/50 glass animate-fade-in"
+                    style={{ animationDelay: `${index * 100 + 400}ms` }}
+                  >
+                    <div className="flex items-center gap-3 lg:flex-row-reverse">
+                      <link.icon className="h-5 w-5 text-muted-foreground transition-all duration-300 group-hover:text-primary group-hover:scale-110" />
+                      <span className="font-mono text-sm font-medium transition-colors group-hover:text-gradient">
+                        {link.label}
+                      </span>
+                      <ExternalLink className="h-3 w-3 text-muted-foreground/50 opacity-0 transition-all duration-300 group-hover:opacity-100 group-hover:translate-x-1" />
+                    </div>
+                    <span className="font-mono text-xs text-muted-foreground truncate">{link.handle}</span>
+                  </a>
+                )
               ))}
             </div>
           </div>
