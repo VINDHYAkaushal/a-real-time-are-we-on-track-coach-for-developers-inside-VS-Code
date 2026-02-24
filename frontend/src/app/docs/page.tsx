@@ -1,17 +1,30 @@
 import Link from "next/link";
-import { DocsShell } from "@/components/docs/DocsShell";
+import { getServerSession } from "next-auth";
+
+import { StickyProfileNavShell } from "@/components/shells/StickyProfileNavShell";
+import { authOptions } from "@/auth";
 import { listDocs } from "@/lib/docs";
 import { DocsSidebar } from "@/components/docs/DocsSidebar";
+import { readLatestSnapshot } from "@/lib/snapshotStore";
+import { timeAgo } from "@/lib/timeAgo";
 
 export default async function DocsIndexPage() {
+  const session = await getServerSession(authOptions);
+  const username = session?.githubLogin ?? undefined;
+  const latest = username ? await readLatestSnapshot(username) : null;
+  const syncLabel = latest?.dataFreshness ? `synced ${timeAgo(latest.dataFreshness)}` : latest ? "synced" : undefined;
+
   const docs = await listDocs();
 
   return (
-    <DocsShell
+    <StickyProfileNavShell
       crumbs={[
         { label: "devpulse.io", href: "/" },
         { label: "docs" },
       ]}
+      username={username}
+      syncLabel={syncLabel}
+      isOwner={!!username}
     >
       <header className="max-w-3xl animate-fade-in-up">
         <h1 className="text-3xl font-bold tracking-tight">Docs</h1>
@@ -62,7 +75,7 @@ export default async function DocsIndexPage() {
           </div>
         </div>
       </div>
-    </DocsShell>
+    </StickyProfileNavShell>
   );
 }
 

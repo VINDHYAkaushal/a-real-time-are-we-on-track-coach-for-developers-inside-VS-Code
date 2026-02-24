@@ -11,6 +11,8 @@ export function StickyProfileNavShell({
   username,
   syncLabel,
   isOwner,
+  buildScore,
+  archetype,
   right,
   children,
 }: {
@@ -18,11 +20,13 @@ export function StickyProfileNavShell({
   username?: string;
   syncLabel?: string;
   isOwner?: boolean;
+  buildScore?: number;
+  archetype?: string;
   right?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <div className="relative min-h-screen overflow-hidden bg-background text-foreground font-mono selection:bg-primary/20">
+    <div className="dark relative min-h-screen overflow-hidden bg-background text-foreground font-mono selection:bg-primary/20">
       {/* Scanline overlay */}
       <div
         className="pointer-events-none fixed inset-0 z-50 opacity-[0.03]"
@@ -59,8 +63,8 @@ export function StickyProfileNavShell({
             ))}
 
             {syncLabel ? (
-              <span className="ml-2 flex items-center gap-1.5 text-xs text-primary">
-                <span className="inline-block h-1.5 w-1.5 rounded-full bg-primary animate-pulse" />
+              <span className="ml-2 flex items-center gap-1.5 text-xs text-emerald-400">
+                <span className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
                 {syncLabel}
               </span>
             ) : null}
@@ -80,13 +84,33 @@ export function StickyProfileNavShell({
             >
               marketplace
             </Link>
+            <Link
+              href="/docs"
+              className="rounded border border-border/50 bg-card/40 px-3 py-1.5 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
+            >
+              docs
+            </Link>
           </div>
 
           {/* Right: actions */}
           <div className="flex items-center gap-2">
-            {username ? <ShareCardModal username={username} /> : null}
+            {username ? <ShareCardModal username={username} buildScore={buildScore} archetype={archetype} /> : null}
             {isOwner ? <RefreshProfileButton /> : null}
+            {isOwner ? (
+              <Link
+                href="/extension"
+                className="rounded border border-border/50 bg-card/40 px-3 py-1.5 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
+              >
+                extension
+              </Link>
+            ) : null}
             {isOwner ? <SignOutButton /> : null}
+            <Link
+              href="/docs"
+              className="rounded border border-border/50 bg-card/40 px-3 py-1.5 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary md:hidden"
+            >
+              docs
+            </Link>
 
             {username ? (
               <a

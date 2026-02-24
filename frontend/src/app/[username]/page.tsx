@@ -2,13 +2,11 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { getServerSession } from "next-auth";
 import { readLatestSnapshot, readAIAnalysis } from "@/lib/snapshotStore";
-import type { Snapshot, RepoNode } from "@/lib/snapshotTypes";
+import type { RepoNode } from "@/lib/snapshotTypes";
 import { authOptions } from "@/auth";
-import { RefreshProfileButton } from "@/components/RefreshProfileButton";
-import { ShareCardModal } from "@/components/ShareCardModal";
-import { SignOutButton } from "@/components/SignOutButton";
 import { getArchetype, getSkillMirror } from "@/lib/archetype";
 import { mockBuildScore, mockCalendar, mockRepos, mockSubScores } from "@/lib/identityMock";
+import { StickyProfileNavShell } from "@/components/shells/StickyProfileNavShell";
 
 export async function generateMetadata({ params }: { params: Promise<{ username: string }> }): Promise<Metadata> {
   const { username: raw } = await params;
@@ -384,94 +382,18 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
   ];
 
   return (
-    <div className="dark min-h-screen bg-background text-foreground font-mono selection:bg-primary/20">
-      {/* Scanline overlay */}
-      <div
-        className="pointer-events-none fixed inset-0 z-50 opacity-[0.03]"
-        style={{
-          backgroundImage: "repeating-linear-gradient(0deg, transparent, transparent 3px, rgba(0,0,0,0.4) 3px, rgba(0,0,0,0.4) 6px)",
-        }}
-      />
-      {/* Grid overlay */}
-      <div
-        className="pointer-events-none fixed inset-0 opacity-[0.06] z-0"
-        style={{
-          backgroundImage: "linear-gradient(var(--border) 1px, transparent 1px), linear-gradient(to right, var(--border) 1px, transparent 1px)",
-          backgroundSize: "64px 64px",
-        }}
-      />
-
-      {/* Top navigation bar */}
-      <nav className="sticky top-0 z-40 border-b border-border/50 bg-background/80 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6">
-          {/* Left: breadcrumbs */}
-          <div className="flex items-center gap-3 text-sm">
-            <Link href="/" className="text-muted-foreground hover:text-primary transition-colors">
-              devpulse.io
-            </Link>
-            <span className="text-muted-foreground/40">/</span>
-            <span className="text-foreground">{username}</span>
-            <span className="ml-2 flex items-center gap-1.5 text-xs text-emerald-400">
-              <span className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              {syncLabel}
-            </span>
-          </div>
-
-          {/* Center: primary navigation */}
-          <div className="hidden flex-1 items-center justify-center gap-2 md:flex">
-            <Link
-              href="/achievements"
-              className="rounded border border-border/50 bg-card/40 px-3 py-1.5 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
-            >
-              achievements
-            </Link>
-            <Link
-              href="/signal-hub"
-              className="rounded border border-border/50 bg-card/40 px-3 py-1.5 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
-            >
-              marketplace
-            </Link>
-            <Link
-              href="/docs"
-              className="rounded border border-border/50 bg-card/40 px-3 py-1.5 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
-            >
-              docs
-            </Link>
-          </div>
-
-          {/* Right: actions */}
-          <div className="flex items-center gap-2">
-            <ShareCardModal username={username} buildScore={buildScore} archetype={archetype.label} />
-            {isOwner && <RefreshProfileButton />}
-            {isOwner && (
-              <Link
-                href="/extension"
-                className="rounded border border-border/50 bg-card/40 px-3 py-1.5 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
-              >
-                extension
-              </Link>
-            )}
-            {isOwner && <SignOutButton />}
-            <Link
-              href="/docs"
-              className="rounded border border-border/50 bg-card/40 px-3 py-1.5 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary md:hidden"
-            >
-              docs
-            </Link>
-            <a
-              href={`https://github.com/${encodeURIComponent(username)}`}
-              target="_blank"
-              rel="noreferrer"
-              className="rounded border border-border/50 bg-card/40 px-3 py-1.5 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
-            >
-              github
-            </a>
-          </div>
-        </div>
-      </nav>
-
-      <div className="relative z-10 mx-auto max-w-7xl px-4 py-8 sm:px-6">
-        <div className="flex flex-col gap-8 lg:flex-row">
+    <StickyProfileNavShell
+      crumbs={[
+        { label: "devpulse.io", href: "/" },
+        { label: username },
+      ]}
+      username={username}
+      syncLabel={syncLabel}
+      isOwner={isOwner}
+      buildScore={buildScore}
+      archetype={archetype.label}
+    >
+      <div className="flex flex-col gap-8 lg:flex-row">
 
           {/* ─── LEFT SIDEBAR ─── */}
           <aside className="w-full shrink-0 lg:w-[340px]">
@@ -684,13 +606,12 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
           </main>
         </div>
 
-        {/* Footer */}
-        <footer className="mt-16 border-t border-border/30 pt-6 pb-8 text-center">
-          <div className="text-[10px] uppercase tracking-[0.3em] text-muted-foreground/50">
-            DevPulse — Behavioral Identity Engine for Developers
-          </div>
-        </footer>
-      </div>
-    </div>
+      {/* Footer */}
+      <footer className="mt-16 border-t border-border/30 pt-6 pb-8 text-center">
+        <div className="text-[10px] uppercase tracking-[0.3em] text-muted-foreground/50">
+          DevPulse — Behavioral Identity Engine for Developers
+        </div>
+      </footer>
+    </StickyProfileNavShell>
   );
 }

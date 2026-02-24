@@ -2,34 +2,32 @@ import { getServerSession } from "next-auth/next";
 import Link from "next/link";
 
 import { authOptions } from "@/auth";
-import { Header } from "@/components/header";
 import { CursorGlow } from "@/components/cursor-glow";
-import { DevPulseFooter } from "@/components/footer";
+import { StickyProfileNavShell } from "@/components/shells/StickyProfileNavShell";
 import { ExtensionConnectClient } from "./ExtensionConnectClient";
 import { LeverageChartClient } from "./LeverageChartClient";
 import { TelemetryFeedClient } from "./TelemetryFeedClient";
+import { readLatestSnapshot } from "@/lib/snapshotStore";
+import { timeAgo } from "@/lib/timeAgo";
 
 export const runtime = "nodejs";
 
 export default async function ExtensionPage() {
   const session = await getServerSession(authOptions);
   const login = session?.githubLogin ?? null;
+  const latest = login ? await readLatestSnapshot(login) : null;
+  const syncLabel = latest?.dataFreshness ? `synced ${timeAgo(latest.dataFreshness)}` : latest ? "synced" : undefined;
 
   if (!login) {
     return (
-      <main className="relative min-h-screen overflow-hidden scanlines bg-background text-foreground">
+      <StickyProfileNavShell
+        crumbs={[
+          { label: "devpulse.io", href: "/" },
+          { label: "extension" },
+        ]}
+      >
         <CursorGlow />
-        <div
-          className="pointer-events-none fixed inset-0 opacity-[0.08] z-0"
-          style={{
-            backgroundImage:
-              "linear-gradient(var(--border) 1px, transparent 1px), linear-gradient(to right, var(--border) 1px, transparent 1px)",
-            backgroundSize: "64px 64px",
-          }}
-        />
-        <div className="relative z-10">
-          <Header />
-          <div className="mx-auto max-w-3xl px-4 pb-20 pt-28 sm:px-6">
+        <div className="mx-auto max-w-3xl pb-20">
             <div className="rounded-2xl border border-border/50 bg-card/40 p-6">
               <div className="text-[10px] font-semibold uppercase tracking-[0.25em] text-muted-foreground">
                 Prompt Leverage
@@ -69,26 +67,23 @@ export default async function ExtensionPage() {
               </div>
             </div>
           </div>
-          <DevPulseFooter />
-        </div>
-      </main>
+      </StickyProfileNavShell>
     );
   }
 
   return (
-    <main className="relative min-h-screen overflow-hidden scanlines bg-background text-foreground">
+    <StickyProfileNavShell
+      crumbs={[
+        { label: "devpulse.io", href: "/" },
+        { label: login, href: `/${encodeURIComponent(login)}` },
+        { label: "extension" },
+      ]}
+      username={login}
+      syncLabel={syncLabel}
+      isOwner={true}
+    >
       <CursorGlow />
-      <div
-        className="pointer-events-none fixed inset-0 opacity-[0.08] z-0"
-        style={{
-          backgroundImage:
-            "linear-gradient(var(--border) 1px, transparent 1px), linear-gradient(to right, var(--border) 1px, transparent 1px)",
-          backgroundSize: "64px 64px",
-        }}
-      />
-      <div className="relative z-10">
-        <Header />
-        <div className="mx-auto max-w-3xl px-4 pb-20 pt-28 sm:px-6">
+      <div className="mx-auto max-w-3xl pb-20">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <div className="font-mono text-xs text-muted-foreground">
               signed in as{" "}
@@ -141,9 +136,7 @@ export default async function ExtensionPage() {
           <LeverageChartClient />
           <TelemetryFeedClient />
         </div>
-        <DevPulseFooter />
-      </div>
-    </main>
+    </StickyProfileNavShell>
   );
 }
 

@@ -1,11 +1,16 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { DocsShell } from "@/components/docs/DocsShell";
+import { getServerSession } from "next-auth";
+
+import { StickyProfileNavShell } from "@/components/shells/StickyProfileNavShell";
+import { authOptions } from "@/auth";
 import { renderMarkdownToHtml } from "@/lib/markdown";
 import { listDocs, readDocMarkdown } from "@/lib/docs";
 import { DocsSidebar } from "@/components/docs/DocsSidebar";
 import { DocsToc, type TocItem } from "@/components/docs/DocsToc";
 import GithubSlugger from "github-slugger";
+import { readLatestSnapshot } from "@/lib/snapshotStore";
+import { timeAgo } from "@/lib/timeAgo";
 
 function extractToc(markdown: string): TocItem[] {
   const slugger = new GithubSlugger();
@@ -36,6 +41,11 @@ export default async function DocPage({ params }: { params: Promise<{ slug: stri
   const { slug: raw } = await params;
   const slug = decodeURIComponent(raw || "");
 
+  const session = await getServerSession(authOptions);
+  const username = session?.githubLogin ?? undefined;
+  const latest = username ? await readLatestSnapshot(username) : null;
+  const syncLabel = latest?.dataFreshness ? `synced ${timeAgo(latest.dataFreshness)}` : latest ? "synced" : undefined;
+
   const doc = await readDocMarkdown(slug);
   if (!doc) return notFound();
 
@@ -45,7 +55,7 @@ export default async function DocPage({ params }: { params: Promise<{ slug: stri
   const githubUrl = `https://github.com/sploink-ai/sploinkrecruiter/blob/main/docs/${encodeURIComponent(doc.filename)}`;
 
   return (
-    <DocsShell
+    <StickyProfileNavShell
       crumbs={[
         { label: "devpulse.io", href: "/" },
         { label: "docs", href: "/docs" },
@@ -61,6 +71,9 @@ export default async function DocPage({ params }: { params: Promise<{ slug: stri
           view on GitHub
         </a>
       }
+      username={username}
+      syncLabel={syncLabel}
+      isOwner={!!username}
     >
       <div className="grid grid-cols-12 gap-6">
         <div className="col-span-12 lg:col-span-3">
@@ -93,7 +106,7 @@ export default async function DocPage({ params }: { params: Promise<{ slug: stri
           </div>
         </div>
       </div>
-    </DocsShell>
+    </StickyProfileNavShell>
   );
 }
 
