@@ -1,14 +1,23 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { ShareCardModal } from "@/components/ShareCardModal";
+import { RefreshProfileButton } from "@/components/RefreshProfileButton";
+import { SignOutButton } from "@/components/SignOutButton";
 
 type Crumb = { label: string; href?: string };
 
 export function StickyProfileNavShell({
   crumbs,
+  username,
+  syncLabel,
+  isOwner,
   right,
   children,
 }: {
   crumbs: Crumb[];
+  username?: string;
+  syncLabel?: string;
+  isOwner?: boolean;
   right?: ReactNode;
   children: ReactNode;
 }) {
@@ -34,6 +43,7 @@ export function StickyProfileNavShell({
 
       <nav className="sticky top-0 z-40 border-b border-border/50 bg-background/80 backdrop-blur-xl">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6">
+          {/* Left: breadcrumbs */}
           <div className="flex items-center gap-2 text-sm">
             {crumbs.map((c, idx) => (
               <span key={`${c.label}-${idx}`} className="flex items-center gap-2">
@@ -47,8 +57,50 @@ export function StickyProfileNavShell({
                 )}
               </span>
             ))}
+
+            {syncLabel ? (
+              <span className="ml-2 flex items-center gap-1.5 text-xs text-primary">
+                <span className="inline-block h-1.5 w-1.5 rounded-full bg-primary animate-pulse" />
+                {syncLabel}
+              </span>
+            ) : null}
           </div>
-          <div className="flex items-center gap-2">{right}</div>
+
+          {/* Center: primary navigation */}
+          <div className="hidden flex-1 items-center justify-center gap-2 md:flex">
+            <Link
+              href="/achievements"
+              className="rounded border border-border/50 bg-card/40 px-3 py-1.5 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
+            >
+              achievements
+            </Link>
+            <Link
+              href="/signal-hub"
+              className="rounded border border-border/50 bg-card/40 px-3 py-1.5 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
+            >
+              marketplace
+            </Link>
+          </div>
+
+          {/* Right: actions */}
+          <div className="flex items-center gap-2">
+            {username ? <ShareCardModal username={username} /> : null}
+            {isOwner ? <RefreshProfileButton /> : null}
+            {isOwner ? <SignOutButton /> : null}
+
+            {username ? (
+              <a
+                href={`https://github.com/${encodeURIComponent(username)}`}
+                target="_blank"
+                rel="noreferrer"
+                className="rounded border border-border/50 bg-card/40 px-3 py-1.5 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
+              >
+                github
+              </a>
+            ) : null}
+
+            {right}
+          </div>
         </div>
       </nav>
 

@@ -1,10 +1,18 @@
-import Link from "next/link";
 import { StickyProfileNavShell } from "@/components/shells/StickyProfileNavShell";
 import { MOCK_ACHIEVEMENTS } from "@/lib/signals/mockAchievements";
 import { SignalScoreCard } from "@/components/achievements/SignalScoreCard";
 import { AchievementCard } from "@/components/achievements/AchievementCard";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/auth";
+import { readLatestSnapshot } from "@/lib/snapshotStore";
+import { timeAgo } from "@/lib/timeAgo";
 
-export default function AchievementsPage() {
+export default async function AchievementsPage() {
+  const session = await getServerSession(authOptions);
+  const username = session?.githubLogin ?? undefined;
+  const latest = username ? await readLatestSnapshot(username) : null;
+  const syncLabel = latest?.dataFreshness ? `synced ${timeAgo(latest.dataFreshness)}` : latest ? "synced" : undefined;
+
   const unlocked = MOCK_ACHIEVEMENTS.filter((a) => a.currentTier > 0);
   const locked = MOCK_ACHIEVEMENTS.filter((a) => a.currentTier === 0);
 
@@ -12,16 +20,12 @@ export default function AchievementsPage() {
     <StickyProfileNavShell
       crumbs={[
         { label: "devpulse.io", href: "/" },
+        ...(username ? [{ label: username, href: `/${encodeURIComponent(username)}` }] : []),
         { label: "achievements" },
       ]}
-      right={
-        <Link
-          href="/signal-hub"
-          className="rounded border border-border/50 bg-card/40 px-3 py-1.5 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
-        >
-          signal hub
-        </Link>
-      }
+      username={username}
+      syncLabel={syncLabel}
+      isOwner={!!username}
     >
       <header className="max-w-3xl animate-fade-in-up">
         <h1 className="text-3xl font-bold tracking-tight">Verified Engineering Signals</h1>
