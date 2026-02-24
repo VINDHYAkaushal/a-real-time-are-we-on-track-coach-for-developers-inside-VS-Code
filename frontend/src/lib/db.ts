@@ -1,6 +1,6 @@
 import { PrismaClient } from "@prisma/client";
 
-const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
+const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient; prismaUrl?: string };
 
 function firstNonEmpty(...vals: Array<string | undefined>) {
   for (const v of vals) {
@@ -37,11 +37,16 @@ function ensureDatabaseUrl() {
 
 ensureDatabaseUrl();
 
+const currentUrl = process.env.DATABASE_URL!;
+
 export const prisma =
-  globalForPrisma.prisma ??
+  (globalForPrisma.prisma && globalForPrisma.prismaUrl === currentUrl ? globalForPrisma.prisma : undefined) ??
   new PrismaClient({
     log: process.env.NODE_ENV === "development" ? ["error", "warn"] : ["error"],
   });
 
-if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
+if (process.env.NODE_ENV !== "production") {
+  globalForPrisma.prisma = prisma;
+  globalForPrisma.prismaUrl = currentUrl;
+}
 
