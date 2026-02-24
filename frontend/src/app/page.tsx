@@ -4,6 +4,7 @@ import { CursorGlow } from "@/components/cursor-glow"
 import { DevPulseFooter } from "@/components/footer"
 import { ExampleProfile } from "@/components/example-profile"
 import { HowItWorks } from "@/components/how-it-works"
+import { PromptLeverageDemo } from "@/components/prompt-leverage-demo"
 import { BuildScoreSection } from "@/components/buildscore-section"
 import { WaitlistCTA } from "@/components/waitlist-cta"
 
@@ -24,6 +25,7 @@ export default function Home() {
         <HeroSection />
         <ExampleProfile />
         <HowItWorks />
+        <PromptLeverageDemo />
         <BuildScoreSection />
         <WaitlistCTA />
         <DevPulseFooter />
