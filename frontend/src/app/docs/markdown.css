@@ -1,0 +1,105 @@
+.markdown {
+  color: color-mix(in oklch, var(--foreground) 82%, transparent);
+}
+
+.markdown a {
+  color: var(--primary);
+  text-decoration: none;
+  border-bottom: 1px solid color-mix(in oklch, var(--primary) 40%, transparent);
+}
+.markdown a:hover {
+  border-bottom-color: var(--primary);
+}
+
+.markdown h1 {
+  font-size: 1.875rem;
+  line-height: 2.25rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--foreground);
+  margin: 0 0 1rem 0;
+}
+.markdown h2 {
+  font-size: 1.25rem;
+  line-height: 1.75rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--foreground);
+  margin: 1.75rem 0 0.75rem 0;
+}
+.markdown h3 {
+  font-size: 1.05rem;
+  line-height: 1.6rem;
+  font-weight: 700;
+  color: var(--foreground);
+  margin: 1.25rem 0 0.5rem 0;
+}
+
+.markdown p {
+  margin: 0.75rem 0;
+}
+
+.markdown ul,
+.markdown ol {
+  margin: 0.75rem 0 0.75rem 1.25rem;
+}
+.markdown li {
+  margin: 0.25rem 0;
+}
+
+.markdown code {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  background: color-mix(in oklch, var(--card) 65%, transparent);
+  border: 1px solid color-mix(in oklch, var(--border) 70%, transparent);
+  border-radius: 0.4rem;
+  padding: 0.1rem 0.35rem;
+}
+
+.markdown pre {
+  margin: 1rem 0;
+  padding: 0.9rem 1rem;
+  border-radius: 0.75rem;
+  background: color-mix(in oklch, var(--card) 70%, transparent);
+  border: 1px solid color-mix(in oklch, var(--border) 70%, transparent);
+  overflow: auto;
+}
+.markdown pre code {
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-size: 0.85rem;
+}
+
+.markdown table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1rem 0;
+  font-size: 0.9rem;
+}
+.markdown th,
+.markdown td {
+  border: 1px solid color-mix(in oklch, var(--border) 70%, transparent);
+  padding: 0.5rem 0.6rem;
+  vertical-align: top;
+}
+.markdown th {
+  text-align: left;
+  background: color-mix(in oklch, var(--secondary) 65%, transparent);
+  color: var(--foreground);
+}
+
+.markdown hr {
+  border: none;
+  border-top: 1px solid color-mix(in oklch, var(--border) 70%, transparent);
+  margin: 1.25rem 0;
+}
+
+.markdown blockquote {
+  margin: 1rem 0;
+  padding: 0.75rem 1rem;
+  border-left: 3px solid color-mix(in oklch, var(--primary) 55%, transparent);
+  background: color-mix(in oklch, var(--card) 70%, transparent);
+  border-radius: 0.75rem;
+}
+

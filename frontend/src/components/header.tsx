@@ -55,6 +55,13 @@ export function Header() {
 
             <div className="h-5 w-px bg-border" />
 
+            <Link
+              href="/docs"
+              className="rounded-full border border-border/50 bg-card/30 px-3 py-1.5 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary hover:bg-card/50"
+            >
+              docs
+            </Link>
+
             <ThemeChanger />
             <ThemeToggle />
 
@@ -100,6 +107,14 @@ export function Header() {
           )}
         >
           <div className="flex flex-col gap-3 border-t border-border/50 pt-4 pb-2">
+            <Link
+              href="/docs"
+              onClick={() => setIsMobileMenuOpen(false)}
+              className="mx-1 rounded-lg border border-border/50 bg-card/30 px-3 py-2 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary hover:bg-card/50"
+            >
+              docs
+            </Link>
+
             <div onClick={() => setIsMobileMenuOpen(false)}>
               <NavAuthButton />
             </div>
