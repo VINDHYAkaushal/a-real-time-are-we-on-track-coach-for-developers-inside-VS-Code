@@ -1,0 +1,62 @@
+import * as vscode from "vscode";
+
+import type { OptimizerState } from "./types";
+import { renderPromptLeverageHtml } from "./panelView";
+
+type PromptLeverageWebviewMsg =
+  | { type: "ready" }
+  | { type: "ignore" }
+  | { type: "collapse" };
+
+export class PromptLeverageHudPanel {
+  private constructor(
+    private readonly context: vscode.ExtensionContext,
+    private panel: vscode.WebviewPanel,
+    private readonly getLatestState: () => OptimizerState | null,
+    private readonly onDispose: () => void,
+  ) {
+    panel.webview.options = { enableScripts: true };
+    panel.webview.html = renderPromptLeverageHtml({ variant: "hud" });
+    panel.iconPath = vscode.Uri.joinPath(context.extensionUri, "media", "icon.svg");
+
+    panel.webview.onDidReceiveMessage((msg) => {
+      if (!msg || typeof msg !== "object") return;
+      const type = (msg as PromptLeverageWebviewMsg).type;
+      if (type === "ready") {
+        const st = this.getLatestState();
+        if (st) panel.webview.postMessage({ type: "state", state: st });
+      }
+      if (type === "ignore") {
+        vscode.commands.executeCommand("promptLeverage.ignoreNudge");
+      }
+      if (type === "collapse") {
+        panel.dispose();
+      }
+    });
+
+    panel.onDidDispose(() => this.onDispose());
+  }
+
+  public static create(
+    context: vscode.ExtensionContext,
+    getLatestState: () => OptimizerState | null,
+    onDispose: () => void,
+  ) {
+    const panel = vscode.window.createWebviewPanel(
+      "promptLeverage.hud",
+      "Prompt Leverage",
+      { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
+      { retainContextWhenHidden: true, enableFindWidget: false },
+    );
+    return new PromptLeverageHudPanel(context, panel, getLatestState, onDispose);
+  }
+
+  public reveal() {
+    this.panel.reveal(this.panel.viewColumn, true);
+  }
+
+  public postState(state: OptimizerState) {
+    this.panel.webview.postMessage({ type: "state", state });
+  }
+}
+

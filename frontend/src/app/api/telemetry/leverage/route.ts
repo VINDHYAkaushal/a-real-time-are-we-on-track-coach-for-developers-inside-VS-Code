@@ -1,0 +1,167 @@
+import { getServerSession } from "next-auth/next";
+
+import { authOptions } from "@/auth";
+import { supabaseAdmin } from "@/lib/supabaseAdmin";
+import { getUserIdByLogin } from "@/lib/freshness";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+type Snap = {
+  ts: string;
+  mode: "OnTrack" | "Drifting" | "Looping" | string;
+  rollingLeverage: number; // legacy (0..2)
+  pConverging?: number; // preferred (0..1)
+  similarity?: number;
+  churn?: number;
+  iteration?: number;
+};
+
+function clamp01(x: number) {
+  return Math.max(0, Math.min(1, x));
+}
+
+function sigmoid(x: number) {
+  if (x >= 0) {
+    const z = Math.exp(-x);
+    return 1 / (1 + z);
+  }
+  const z = Math.exp(x);
+  return z / (1 + z);
+}
+
+export async function GET(req: Request) {
+  const session = await getServerSession(authOptions);
+  const login = session?.githubLogin ?? null;
+  if (!login) return new Response("Unauthorized", { status: 401 });
+
+  const userId = await getUserIdByLogin(login);
+  if (!userId) return new Response("User not found", { status: 404 });
+
+  const url = new URL(req.url);
+  const limitRaw = url.searchParams.get("limit");
+  const limit = Math.max(10, Math.min(500, Number(limitRaw ?? "180") || 180));
+
+  // Prefer "true" snapshots uploaded by the extension.
+  const { data: rows, error } = await supabaseAdmin
+    .from("intent_events")
+    .select("ts,payload")
+    .eq("user_id", userId)
+    .eq("type", "OPTIMIZER_STATE_SNAPSHOT")
+    .order("ts", { ascending: false })
+    .limit(limit);
+
+  if (error) {
+    console.error("[telemetry] failed to read leverage snapshots:", error.message);
+    return new Response("Failed to read leverage snapshots", { status: 500 });
+  }
+
+  const snaps: Snap[] = (rows ?? [])
+    .map((r: any) => {
+      const p = (r?.payload && typeof r.payload === "object") ? (r.payload as any) : {};
+      const lev = typeof p.rollingLeverage === "number" ? p.rollingLeverage : null;
+      const pConv = typeof p.pConverging === "number" ? clamp01(p.pConverging) : null;
+      const mode = typeof p.mode === "string" ? p.mode : "OnTrack";
+      if (typeof r?.ts !== "string" || lev === null) return null;
+      return {
+        ts: r.ts,
+        mode,
+        rollingLeverage: lev,
+        pConverging: pConv ?? undefined,
+        similarity: typeof p.similarity === "number" ? p.similarity : undefined,
+        churn: typeof p.churn === "number" ? p.churn : undefined,
+        iteration: typeof p.iteration === "number" ? p.iteration : undefined,
+      } satisfies Snap;
+    })
+    .filter(Boolean) as Snap[];
+
+  // If no snapshots yet (e.g. extension not reloaded), derive an approximation
+  // from raw telemetry so the chart still populates.
+  if (snaps.length === 0) {
+    const { data: evRows, error: evErr } = await supabaseAdmin
+      .from("intent_events")
+      .select("ts,type,payload")
+      .eq("user_id", userId)
+      .in("type", ["DIAGNOSTICS_SNAPSHOT", "EDITOR_CHURN_SNAPSHOT", "ACCEPTANCE_EVENT"])
+      .order("ts", { ascending: true })
+      .limit(Math.min(2500, limit * 20));
+
+    if (evErr) {
+      console.error("[telemetry] failed to read raw events for leverage:", evErr.message);
+      return new Response("Failed to read raw telemetry", { status: 500 });
+    }
+
+    let lastErrors: number | null = null;
+    let churnAcc = 0;
+    let iteration = 0;
+    const recentLeverages: number[] = [];
+
+    for (const r of evRows ?? []) {
+      const ts = typeof (r as any)?.ts === "string" ? String((r as any).ts) : null;
+      const type = typeof (r as any)?.type === "string" ? String((r as any).type) : null;
+      const p = (r as any)?.payload && typeof (r as any).payload === "object" ? (r as any).payload : {};
+      if (!ts || !type) continue;
+
+      if (type === "ACCEPTANCE_EVENT") {
+        iteration = 0;
+        churnAcc = 0;
+        lastErrors = null;
+        recentLeverages.length = 0;
+        continue;
+      }
+
+      if (type === "EDITOR_CHURN_SNAPSHOT") {
+        const churn = typeof (p as any).churn_chars === "number" ? (p as any).churn_chars : 0;
+        churnAcc += Math.max(0, churn);
+        continue;
+      }
+
+      if (type === "DIAGNOSTICS_SNAPSHOT") {
+        const errors = typeof (p as any).errors === "number" ? (p as any).errors : null;
+        if (errors === null) continue;
+
+        const errorDelta = lastErrors === null ? 0 : lastErrors - errors; // positive is good
+        const progress = clamp01(errorDelta / 5);
+        const cost = clamp01(churnAcc / 80);
+        const lev = cost > 0 ? progress / cost : progress > 0 ? 1 : 0;
+        const rollingLeverage = Number.isFinite(lev) ? Math.max(0, Math.min(2, lev)) : 0;
+        const pConverging = clamp01(sigmoid(2.2 * (rollingLeverage - 0.55) - 0.25 * cost));
+
+        recentLeverages.push(rollingLeverage);
+        if (recentLeverages.length > 5) recentLeverages.shift();
+
+        const low = recentLeverages.length === 5 && recentLeverages.every((x) => x < 0.55);
+        const mode: Snap["mode"] = low ? "Looping" : rollingLeverage < 0.55 ? "Drifting" : "OnTrack";
+
+        iteration += 1;
+        snaps.push({
+          ts,
+          mode,
+          rollingLeverage,
+          pConverging,
+          churn: churnAcc,
+          iteration,
+        });
+
+        lastErrors = errors;
+        churnAcc = 0;
+      }
+    }
+  }
+
+  snaps.reverse(); // oldest -> newest
+  // Normalize to probability for graphing. Keep legacy rollingLeverage in payload for debugging.
+  const points = snaps.slice(-limit).map((s) => ({
+    ...s,
+    rollingLeverage: s.pConverging ?? clamp01(sigmoid(2.2 * (s.rollingLeverage - 0.55))),
+  }));
+
+  return new Response(JSON.stringify({ ok: true, points }), {
+    status: 200,
+    headers: {
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store, max-age=0",
+    },
+  });
+}
+

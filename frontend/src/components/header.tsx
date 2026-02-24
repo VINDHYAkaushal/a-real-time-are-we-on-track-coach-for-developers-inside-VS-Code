@@ -42,6 +42,16 @@ export function Header() {
             </span>
           </Link>
 
+          {/* Desktop nav */}
+          <div className="hidden items-center gap-2 md:flex">
+            <Link
+              href="/extension"
+              className="rounded-lg border border-border/50 bg-card/30 px-3 py-1.5 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
+            >
+              Extension
+            </Link>
+          </div>
+
           {/* Desktop right side */}
           <div className="hidden items-center gap-3 md:flex">
             {/* Status badge */}
@@ -107,6 +117,14 @@ export function Header() {
           )}
         >
           <div className="flex flex-col gap-3 border-t border-border/50 pt-4 pb-2">
+            <Link
+              href="/extension"
+              onClick={() => setIsMobileMenuOpen(false)}
+              className="mx-1 rounded-lg border border-border/50 bg-card/30 px-3 py-2 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary hover:bg-card/50"
+            >
+              Extension
+            </Link>
+
             <Link
               href="/docs"
               onClick={() => setIsMobileMenuOpen(false)}
