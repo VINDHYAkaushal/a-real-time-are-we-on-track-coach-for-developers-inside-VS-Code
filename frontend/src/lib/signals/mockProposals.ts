@@ -1,0 +1,107 @@
+import type { SignalProposal } from "./types";
+
+export const MOCK_PROPOSALS: SignalProposal[] = [
+  {
+    id: "sh-001",
+    name: "Test Coverage Trajectory",
+    category: "Infrastructure",
+    status: "Under Review",
+    author: "alex_kumar",
+    upvotes: 47,
+    comments: 12,
+    description:
+      "Detects consistent addition of test coverage over time, distinguishing between legacy rescue and greenfield testing discipline.",
+    problemStatement:
+      "Measures engineering maturity through testing behavior patterns rather than snapshot coverage percentages.",
+    version: "v0.3",
+    researchBacked: true,
+    createdAt: "2026-02-15",
+    lastUpdated: "2026-02-20",
+  },
+  {
+    id: "sh-002",
+    name: "Dependency Pruning Signal",
+    category: "Architecture",
+    status: "Accepted",
+    author: "maria_dev",
+    upvotes: 89,
+    comments: 24,
+    description:
+      "Identifies developers who actively remove unused dependencies and reduce bundle size, indicating systems thinking.",
+    problemStatement: "How do we detect engineers who care about dependency hygiene beyond just adding packages?",
+    version: "v1.0",
+    researchBacked: false,
+    createdAt: "2026-01-10",
+    lastUpdated: "2026-02-18",
+  },
+  {
+    id: "sh-003",
+    name: "Cross-Timezone Collaboration",
+    category: "Collaboration",
+    status: "Experimental",
+    author: "dev_researcher",
+    upvotes: 34,
+    comments: 8,
+    description:
+      "Tracks asynchronous communication patterns in globally distributed teams through PR review timing and documentation quality.",
+    problemStatement: "Remote-first teams need signals beyond commit frequency to show collaboration effectiveness.",
+    version: "v0.1",
+    researchBacked: true,
+    createdAt: "2026-02-18",
+    lastUpdated: "2026-02-22",
+  },
+  {
+    id: "sh-004",
+    name: "Breaking Change Discipline",
+    category: "Impact",
+    status: "Draft",
+    author: "sam_eng",
+    upvotes: 23,
+    comments: 5,
+    description:
+      "Measures how developers handle API breaking changes through deprecation warnings, migration guides, and versioning strategy.",
+    problemStatement: "Can we quantify empathy for downstream consumers through breaking change management?",
+    version: "v0.2",
+    researchBacked: false,
+    createdAt: "2026-02-19",
+    lastUpdated: "2026-02-21",
+  },
+  {
+    id: "sh-005",
+    name: "Security Patch Velocity",
+    category: "Infrastructure",
+    status: "Under Review",
+    author: "security_focus",
+    upvotes: 61,
+    comments: 15,
+    description:
+      "Tracks time-to-patch for known vulnerabilities in dependencies, indicating security awareness and response capability.",
+    problemStatement: "How quickly do developers respond to CVEs in their dependency tree?",
+    version: "v0.4",
+    researchBacked: true,
+    createdAt: "2026-02-12",
+    lastUpdated: "2026-02-23",
+  },
+  {
+    id: "sh-006",
+    name: "Performance Regression Detection",
+    category: "Refactoring",
+    status: "Rejected",
+    author: "perf_dev",
+    upvotes: 12,
+    comments: 9,
+    description: "Identifies commits that include performance benchmarks before and after code changes.",
+    problemStatement: "Do developers proactively measure performance impact of their changes?",
+    version: "v0.1",
+    researchBacked: false,
+    createdAt: "2026-01-28",
+    lastUpdated: "2026-02-10",
+  },
+];
+
+export const MOCK_CORE_SIGNALS = [
+  { name: "Architectural Depth", category: "Architecture", version: "v1.2", maintainer: true },
+  { name: "Longitudinal Iteration", category: "Refactoring", version: "v1.0", maintainer: true },
+  { name: "Documentation Rigor", category: "Documentation", version: "v1.1", maintainer: true },
+] as const;
+
