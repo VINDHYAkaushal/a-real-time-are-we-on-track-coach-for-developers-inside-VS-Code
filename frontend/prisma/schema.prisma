@@ -1,0 +1,124 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(uuid()) @db.Uuid
+  githubId  String?  @unique @map("github_id")
+  username  String   @unique
+  name      String?
+  email     String?
+  avatarUrl String?  @map("avatar_url")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  profile        Profile?
+  githubData     GitHubData?
+  score          Score?
+  extensionToken IntentExtensionToken?
+  intentSessions IntentSession[]
+  intentEvents   IntentEvent[]
+
+  @@map("users")
+}
+
+model Profile {
+  id              String   @id @default(uuid()) @db.Uuid
+  userId          String   @unique @db.Uuid @map("user_id")
+  aiSummary       String?  @map("ai_summary")
+  aiStrengths     Json?    @map("ai_strengths")
+  aiWorkStyle     String?  @map("ai_work_style")
+  leetcodeUsername String? @map("leetcode_username")
+  school          String?
+  role            String?
+  updatedAt       DateTime @default(now()) @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("profiles")
+}
+
+model GitHubData {
+  id                    String   @id @default(uuid()) @db.Uuid
+  userId                String   @unique @db.Uuid @map("user_id")
+  rawRepos              Json?    @map("raw_repos")
+  rawCommits            Json?    @map("raw_commits")
+  rawLanguages          Json?    @map("raw_languages")
+  rawPrs                Json?    @map("raw_prs")
+  rawReviewComments     Json?    @map("raw_review_comments")
+  rawCommitMessages     Json?    @map("raw_commit_messages")
+  rawRepoStructures     Json?    @map("raw_repo_structures")
+  rawReadmeSnippets     Json?    @map("raw_readme_snippets")
+  rawCommitTiming       Json?    @map("raw_commit_timing")
+  rawContributionCalendar Json?  @map("raw_contribution_calendar")
+  rawRepoMetadataExtended Json?  @map("raw_repo_metadata_extended")
+  ingestedAt            DateTime @default(now()) @map("ingested_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("github_data")
+}
+
+model Score {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @unique @db.Uuid @map("user_id")
+  total        Int?
+  consistency  Int?
+  velocity     Int?
+  depth        Int?
+  breadth      Int?
+  community    Int?
+  calculatedAt DateTime @default(now()) @map("calculated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("scores")
+}
+
+model IntentExtensionToken {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @unique @db.Uuid @map("user_id")
+  tokenHash  String   @unique @map("token_hash")
+  label      String?
+  createdAt  DateTime @default(now()) @map("created_at")
+  lastUsedAt DateTime? @map("last_used_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("intent_extension_tokens")
+}
+
+model IntentSession {
+  id        String   @id
+  userId    String   @db.Uuid @map("user_id")
+  repoRoot  String?  @map("repo_root")
+  startedAt DateTime @default(now()) @map("started_at")
+
+  user   User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  events IntentEvent[]
+
+  @@index([userId, startedAt(sort: Desc)])
+  @@map("intent_sessions")
+}
+
+model IntentEvent {
+  id        BigInt   @id @default(autoincrement())
+  userId    String   @db.Uuid @map("user_id")
+  sessionId String   @map("session_id")
+  ts        DateTime @map("ts")
+  type      String
+  payload   Json     @default("{}")
+
+  user    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  session IntentSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([userId, ts(sort: Desc)])
+  @@index([sessionId, ts(sort: Desc)])
+  @@index([userId, type, ts(sort: Desc)])
+  @@map("intent_events")
+}
+

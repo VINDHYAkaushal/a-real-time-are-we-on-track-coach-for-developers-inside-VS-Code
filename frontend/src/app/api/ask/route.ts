@@ -3,7 +3,7 @@ import crypto from "node:crypto";
 import Anthropic from "@anthropic-ai/sdk";
 import OpenAI from "openai";
 
-import { supabaseAdmin } from "@/lib/supabaseAdmin";
+import { prisma } from "@/lib/db";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -77,20 +77,19 @@ export async function POST(req: Request) {
   if (!token) return new Response("Unauthorized", { status: 401 });
 
   const tokenHash = sha256Hex(token);
-  const { data: tokRow, error: tokErr } = await supabaseAdmin
-    .from("intent_extension_tokens")
-    .select("user_id")
-    .eq("token_hash", tokenHash)
-    .maybeSingle();
+  const tokRow = await prisma.intentExtensionToken.findUnique({
+    where: { tokenHash },
+    select: { userId: true },
+  });
 
-  if (tokErr || !tokRow?.user_id) return new Response("Unauthorized", { status: 401 });
+  if (!tokRow?.userId) return new Response("Unauthorized", { status: 401 });
 
   // Best-effort: touch last_used_at.
   try {
-    await supabaseAdmin
-      .from("intent_extension_tokens")
-      .update({ last_used_at: new Date().toISOString() })
-      .eq("token_hash", tokenHash);
+    await prisma.intentExtensionToken.update({
+      where: { tokenHash },
+      data: { lastUsedAt: new Date() },
+    });
   } catch {
     // ignore
   }

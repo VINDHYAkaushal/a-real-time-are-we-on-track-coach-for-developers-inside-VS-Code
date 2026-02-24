@@ -1,7 +1,7 @@
 import { getServerSession } from "next-auth/next";
 
 import { authOptions } from "@/auth";
-import { supabaseAdmin } from "@/lib/supabaseAdmin";
+import { prisma } from "@/lib/db";
 import { getUserIdByLogin } from "@/lib/freshness";
 
 export const runtime = "nodejs";
@@ -43,18 +43,12 @@ export async function GET(req: Request) {
   const limit = Math.max(10, Math.min(500, Number(limitRaw ?? "180") || 180));
 
   // Prefer "true" snapshots uploaded by the extension.
-  const { data: rows, error } = await supabaseAdmin
-    .from("intent_events")
-    .select("ts,payload")
-    .eq("user_id", userId)
-    .eq("type", "OPTIMIZER_STATE_SNAPSHOT")
-    .order("ts", { ascending: false })
-    .limit(limit);
-
-  if (error) {
-    console.error("[telemetry] failed to read leverage snapshots:", error.message);
-    return new Response("Failed to read leverage snapshots", { status: 500 });
-  }
+  const rows = await prisma.intentEvent.findMany({
+    where: { userId, type: "OPTIMIZER_STATE_SNAPSHOT" },
+    orderBy: { ts: "desc" },
+    take: limit,
+    select: { ts: true, payload: true },
+  });
 
   const snaps: Snap[] = (rows ?? [])
     .map((r: any) => {
@@ -62,9 +56,9 @@ export async function GET(req: Request) {
       const lev = typeof p.rollingLeverage === "number" ? p.rollingLeverage : null;
       const pConv = typeof p.pConverging === "number" ? clamp01(p.pConverging) : null;
       const mode = typeof p.mode === "string" ? p.mode : "OnTrack";
-      if (typeof r?.ts !== "string" || lev === null) return null;
+      if (!(r?.ts instanceof Date) || lev === null) return null;
       return {
-        ts: r.ts,
+        ts: r.ts.toISOString(),
         mode,
         rollingLeverage: lev,
         pConverging: pConv ?? undefined,
@@ -78,18 +72,12 @@ export async function GET(req: Request) {
   // If no snapshots yet (e.g. extension not reloaded), derive an approximation
   // from raw telemetry so the chart still populates.
   if (snaps.length === 0) {
-    const { data: evRows, error: evErr } = await supabaseAdmin
-      .from("intent_events")
-      .select("ts,type,payload")
-      .eq("user_id", userId)
-      .in("type", ["DIAGNOSTICS_SNAPSHOT", "EDITOR_CHURN_SNAPSHOT", "ACCEPTANCE_EVENT"])
-      .order("ts", { ascending: true })
-      .limit(Math.min(2500, limit * 20));
-
-    if (evErr) {
-      console.error("[telemetry] failed to read raw events for leverage:", evErr.message);
-      return new Response("Failed to read raw telemetry", { status: 500 });
-    }
+    const evRows = await prisma.intentEvent.findMany({
+      where: { userId, type: { in: ["DIAGNOSTICS_SNAPSHOT", "EDITOR_CHURN_SNAPSHOT", "ACCEPTANCE_EVENT"] } },
+      orderBy: { ts: "asc" },
+      take: Math.min(2500, limit * 20),
+      select: { ts: true, type: true, payload: true },
+    });
 
     let lastErrors: number | null = null;
     let churnAcc = 0;
@@ -97,7 +85,7 @@ export async function GET(req: Request) {
     const recentLeverages: number[] = [];
 
     for (const r of evRows ?? []) {
-      const ts = typeof (r as any)?.ts === "string" ? String((r as any).ts) : null;
+      const ts = r.ts instanceof Date ? r.ts.toISOString() : null;
       const type = typeof (r as any)?.type === "string" ? String((r as any).type) : null;
       const p = (r as any)?.payload && typeof (r as any).payload === "object" ? (r as any).payload : {};
       if (!ts || !type) continue;

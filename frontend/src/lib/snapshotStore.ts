@@ -1,37 +1,41 @@
-import { supabase } from "./supabase";
+import { prisma } from "./db";
 import type { Snapshot, SubScores } from "./snapshotTypes";
 import type { RawGitHubData } from "./githubSnapshot";
 import type { AIAnalysis } from "./ai";
 
 /** Look up the internal user UUID from their GitHub username. */
 async function getUserId(username: string): Promise<string | null> {
-  const { data } = await supabase
-    .from("users")
-    .select("id")
-    .ilike("username", username)
-    .single();
-  return data?.id ?? null;
+  const user = await prisma.user.findFirst({
+    where: { username: { equals: username, mode: "insensitive" } },
+    select: { id: true },
+  });
+  return user?.id ?? null;
 }
 
 /** Persist raw GitHub data to the github_data table (upsert by user). */
 export async function storeGitHubData(userId: string, raw: RawGitHubData) {
   // Delete old row if exists, then insert fresh
-  await supabase.from("github_data").delete().eq("user_id", userId);
-  const { error } = await supabase.from("github_data").insert({
-    user_id: userId,
-    raw_repos: raw.raw_repos,
-    raw_commits: raw.raw_commits,
-    raw_languages: raw.raw_languages,
-    raw_prs: raw.raw_prs,
-    raw_review_comments: raw.raw_review_comments ?? [],
-    raw_commit_messages: raw.raw_commit_messages ?? [],
-    raw_repo_structures: raw.raw_repo_structures ?? [],
-    raw_readme_snippets: raw.raw_readme_snippets ?? [],
-    raw_commit_timing: raw.raw_commit_timing ?? {},
-    raw_contribution_calendar: raw.raw_contribution_calendar ?? [],
-    raw_repo_metadata_extended: raw.raw_repo_metadata_extended ?? [],
-  });
-  if (error) console.error("[snapshotStore] failed to store github_data:", error.message);
+  await prisma.gitHubData.deleteMany({ where: { userId } });
+  try {
+    await prisma.gitHubData.create({
+      data: {
+        userId,
+        rawRepos: raw.raw_repos,
+        rawCommits: raw.raw_commits,
+        rawLanguages: raw.raw_languages,
+        rawPrs: raw.raw_prs,
+        rawReviewComments: raw.raw_review_comments ?? [],
+        rawCommitMessages: raw.raw_commit_messages ?? [],
+        rawRepoStructures: raw.raw_repo_structures ?? [],
+        rawReadmeSnippets: raw.raw_readme_snippets ?? [],
+        rawCommitTiming: raw.raw_commit_timing ?? {},
+        rawContributionCalendar: raw.raw_contribution_calendar ?? [],
+        rawRepoMetadataExtended: raw.raw_repo_metadata_extended ?? [],
+      },
+    });
+  } catch (e) {
+    console.error("[snapshotStore] failed to store github_data:", e);
+  }
 }
 
 /**
@@ -40,49 +44,44 @@ export async function storeGitHubData(userId: string, raw: RawGitHubData) {
  */
 export async function storeScores(userId: string, total: number, sub: SubScores) {
   // Delete old row, insert fresh
-  await supabase.from("scores").delete().eq("user_id", userId);
-  const { error } = await supabase.from("scores").insert({
-    user_id: userId,
-    total,
-    consistency: Math.round(sub.consistency * 3),   // 0-100 → 0-300
-    velocity: Math.round(sub.velocity * 2.5),       // 0-100 → 0-250
-    depth: Math.round(sub.depth * 2),               // 0-100 → 0-200
-    breadth: Math.round(sub.breadth * 1.5),         // 0-100 → 0-150
-    community: Math.round(sub.community * 1),       // 0-100 → 0-100
-  });
-  if (error) console.error("[snapshotStore] failed to store scores:", error.message);
+  await prisma.score.deleteMany({ where: { userId } });
+  try {
+    await prisma.score.create({
+      data: {
+        userId,
+        total,
+        consistency: Math.round(sub.consistency * 3), // 0-100 → 0-300
+        velocity: Math.round(sub.velocity * 2.5), // 0-100 → 0-250
+        depth: Math.round(sub.depth * 2), // 0-100 → 0-200
+        breadth: Math.round(sub.breadth * 1.5), // 0-100 → 0-150
+        community: Math.round(sub.community * 1), // 0-100 → 0-100
+      },
+    });
+  } catch (e) {
+    console.error("[snapshotStore] failed to store scores:", e);
+  }
 }
 
 /** Persist AI analysis to the profiles table. */
 export async function storeAIAnalysis(userId: string, analysis: AIAnalysis) {
-  // Upsert: update if profile exists, insert if not
-  const { data: existing } = await supabase
-    .from("profiles")
-    .select("id")
-    .eq("user_id", userId)
-    .single();
-
-  if (existing) {
-    const { error } = await supabase
-      .from("profiles")
-      .update({
-        ai_summary: analysis.summary,
-        ai_strengths: analysis.strengths,
-        ai_work_style: analysis.workStyle,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("user_id", userId);
-    if (error) console.error("[snapshotStore] failed to update AI analysis:", error.message);
-  } else {
-    const { error } = await supabase
-      .from("profiles")
-      .insert({
-        user_id: userId,
-        ai_summary: analysis.summary,
-        ai_strengths: analysis.strengths,
-        ai_work_style: analysis.workStyle,
-      });
-    if (error) console.error("[snapshotStore] failed to insert AI analysis:", error.message);
+  try {
+    await prisma.profile.upsert({
+      where: { userId },
+      update: {
+        aiSummary: analysis.summary,
+        aiStrengths: analysis.strengths,
+        aiWorkStyle: analysis.workStyle,
+        updatedAt: new Date(),
+      },
+      create: {
+        userId,
+        aiSummary: analysis.summary,
+        aiStrengths: analysis.strengths,
+        aiWorkStyle: analysis.workStyle,
+      },
+    });
+  } catch (e) {
+    console.error("[snapshotStore] failed to store AI analysis:", e);
   }
 }
 
@@ -91,18 +90,17 @@ export async function readAIAnalysis(login: string): Promise<AIAnalysis | null> 
   const userId = await getUserId(login);
   if (!userId) return null;
 
-  const { data } = await supabase
-    .from("profiles")
-    .select("ai_summary, ai_strengths, ai_work_style")
-    .eq("user_id", userId)
-    .single();
+  const data = await prisma.profile.findUnique({
+    where: { userId },
+    select: { aiSummary: true, aiStrengths: true, aiWorkStyle: true },
+  });
 
-  if (!data?.ai_summary) return null;
+  if (!data?.aiSummary) return null;
 
   return {
-    summary: data.ai_summary,
-    strengths: Array.isArray(data.ai_strengths) ? data.ai_strengths : [],
-    workStyle: data.ai_work_style ?? "",
+    summary: data.aiSummary,
+    strengths: Array.isArray(data.aiStrengths) ? (data.aiStrengths as any[]) : [],
+    workStyle: (data.aiWorkStyle as string | null) ?? "",
   };
 }
 
@@ -125,20 +123,16 @@ export async function saveSnapshot(
 
 /** Read the latest snapshot for a user by reconstructing from DB tables. */
 export async function readLatestSnapshot(login: string): Promise<Snapshot | null> {
-  const { data: user } = await supabase
-    .from("users")
-    .select("id, username, avatar_url")
-    .ilike("username", login)
-    .single();
+  const user = await prisma.user.findFirst({
+    where: { username: { equals: login, mode: "insensitive" } },
+    select: { id: true, username: true, avatarUrl: true },
+  });
   if (!user) return null;
 
-  const [ghResult, scoreResult] = await Promise.all([
-    supabase.from("github_data").select("*").eq("user_id", user.id).order("ingested_at", { ascending: false }).limit(1).single(),
-    supabase.from("scores").select("*").eq("user_id", user.id).order("calculated_at", { ascending: false }).limit(1).single(),
+  const [ghData, scoreData] = await Promise.all([
+    prisma.gitHubData.findUnique({ where: { userId: user.id } }),
+    prisma.score.findUnique({ where: { userId: user.id } }),
   ]);
-
-  const ghData = ghResult.data;
-  const scoreData = scoreResult.data;
 
   if (!scoreData) return null;
 
@@ -152,7 +146,7 @@ export async function readLatestSnapshot(login: string): Promise<Snapshot | null
   };
 
   // Reconstruct calendar from raw commits if available
-  const rawCommits = (ghData?.raw_commits ?? []) as Array<{ date: string; repo: string }>;
+  const rawCommits = (ghData?.rawCommits ?? []) as Array<{ date: string; repo: string }>;
   const countsByDate = new Map<string, number>();
   for (const c of rawCommits) {
     const day = c.date?.slice(0, 10);
@@ -170,14 +164,14 @@ export async function readLatestSnapshot(login: string): Promise<Snapshot | null
   }
 
   // Reconstruct repo nodes from raw repos
-  const rawRepos = (ghData?.raw_repos ?? []) as Array<{
+  const rawRepos = (ghData?.rawRepos ?? []) as Array<{
     name: string; htmlUrl: string; description: string | null;
     language: string | null; stars: number; forks: number;
     private: boolean; updatedAt: string;
   }>;
 
   // Build lookup maps from extended metadata and structures
-  const extendedMetas = (ghData?.raw_repo_metadata_extended ?? []) as Array<{
+  const extendedMetas = (ghData?.rawRepoMetadataExtended ?? []) as Array<{
     fullName: string; isFork: boolean; topics: string[];
   }>;
   const extMetaByName = new Map<string, { isFork: boolean; topics: string[] }>();
@@ -186,7 +180,7 @@ export async function readLatestSnapshot(login: string): Promise<Snapshot | null
     if (shortName) extMetaByName.set(shortName, ext);
   }
 
-  const structures = (ghData?.raw_repo_structures ?? []) as Array<{
+  const structures = (ghData?.rawRepoStructures ?? []) as Array<{
     repo: string; hasTests: boolean; hasCI: boolean;
   }>;
   const structByName = new Map<string, { hasTests: boolean; hasCI: boolean }>();
@@ -215,11 +209,11 @@ export async function readLatestSnapshot(login: string): Promise<Snapshot | null
   });
 
   // Compute additional snapshot fields
-  const commitTimingData = ghData?.raw_commit_timing as import("./snapshotTypes").CommitTimingData | undefined;
+  const commitTimingData = ghData?.rawCommitTiming as import("./snapshotTypes").CommitTimingData | undefined;
   const forkCount = extendedMetas.filter((e) => e.isFork).length;
   const forkRatio = extendedMetas.length > 0 ? forkCount / extendedMetas.length : undefined;
 
-  const rawLangs = (ghData?.raw_languages ?? {}) as Record<string, number>;
+  const rawLangs = (ghData?.rawLanguages ?? {}) as Record<string, number>;
   const totalBytes = Object.values(rawLangs).reduce((acc, v) => acc + v, 0);
   const topLanguages = totalBytes > 0
     ? Object.entries(rawLangs)
@@ -228,10 +222,10 @@ export async function readLatestSnapshot(login: string): Promise<Snapshot | null
         .slice(0, 5)
     : undefined;
 
-  const dataFreshness = ghData?.ingested_at ?? undefined;
+  const dataFreshness = ghData?.ingestedAt?.toISOString?.() ?? undefined;
 
   return {
-    computedAt: scoreData.calculated_at ?? ghData?.ingested_at ?? new Date().toISOString(),
+    computedAt: scoreData.calculatedAt?.toISOString?.() ?? ghData?.ingestedAt?.toISOString?.() ?? new Date().toISOString(),
     githubLogin: user.username,
     buildScore: scoreData.total ?? 0,
     subScores,

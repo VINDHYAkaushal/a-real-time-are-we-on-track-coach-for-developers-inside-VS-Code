@@ -1,4 +1,4 @@
-import { supabase } from "@/lib/supabase";
+import { prisma } from "@/lib/db";
 
 export const runtime = "nodejs";
 
@@ -10,33 +10,29 @@ export async function GET(
   const login = decodeURIComponent(username);
 
   // Look up user
-  const { data: user } = await supabase
-    .from("users")
-    .select("id, username, avatar_url")
-    .ilike("username", login)
-    .single();
+  const user = await prisma.user.findFirst({
+    where: { username: { equals: login, mode: "insensitive" } },
+    select: { id: true, username: true, avatarUrl: true },
+  });
 
   if (!user) {
     return Response.json({ error: "User not found" }, { status: 404 });
   }
 
   // Get user's scores
-  const { data: scoreRow } = await supabase
-    .from("scores")
-    .select("*")
-    .eq("user_id", user.id)
-    .order("calculated_at", { ascending: false })
-    .limit(1)
-    .single();
+  const scoreRow = await prisma.score.findFirst({
+    where: { userId: user.id },
+    orderBy: { calculatedAt: "desc" },
+  });
 
   if (!scoreRow) {
     return Response.json({ error: "No scores calculated yet" }, { status: 404 });
   }
 
   // Calculate percentiles: for each sub-score, count how many users score lower
-  const { data: allScores } = await supabase
-    .from("scores")
-    .select("total, consistency, velocity, depth, breadth, community");
+  const allScores = await prisma.score.findMany({
+    select: { total: true, consistency: true, velocity: true, depth: true, breadth: true, community: true },
+  });
 
   const totalUsers = allScores?.length ?? 1;
 
@@ -59,14 +55,14 @@ export async function GET(
 
   return Response.json({
     username: user.username,
-    avatarUrl: user.avatar_url,
+    avatarUrl: user.avatarUrl,
     buildScore: {
       total: scoreRow.total ?? 0,
       max: 1000,
       percentile: percentile("total", scoreRow.total ?? 0),
     },
     subScores,
-    calculatedAt: scoreRow.calculated_at,
+    calculatedAt: scoreRow.calculatedAt,
   }, {
     headers: {
       "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=1800",

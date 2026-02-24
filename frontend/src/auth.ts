@@ -1,6 +1,6 @@
 import type { NextAuthOptions } from "next-auth";
 import GitHub from "next-auth/providers/github";
-import { supabase } from "@/lib/supabase";
+import { prisma } from "@/lib/db";
 
 const useSecureCookies = process.env.NODE_ENV === "production";
 
@@ -44,18 +44,30 @@ export const authOptions: NextAuthOptions = {
           avatar_url?: string;
         };
 
-        const { error } = await supabase.from("users").upsert(
-          {
-            github_id: String(p.id),
-            username: p.login ?? "",
-            name: p.name ?? user.name ?? null,
-            email: user.email ?? null,
-            avatar_url: p.avatar_url ?? user.image ?? null,
-          },
-          { onConflict: "github_id" }
-        );
-
-        if (error) console.error("[auth] failed to upsert user:", error.message);
+        const githubId = typeof p.id === "number" ? String(p.id) : null;
+        const username = (p.login ?? "").trim();
+        if (githubId && username) {
+          try {
+            await prisma.user.upsert({
+              where: { githubId },
+              update: {
+                username,
+                name: (p.name ?? user.name ?? null) ?? null,
+                email: user.email ?? null,
+                avatarUrl: (p.avatar_url ?? user.image ?? null) ?? null,
+              },
+              create: {
+                githubId,
+                username,
+                name: (p.name ?? user.name ?? null) ?? null,
+                email: user.email ?? null,
+                avatarUrl: (p.avatar_url ?? user.image ?? null) ?? null,
+              },
+            });
+          } catch (e) {
+            console.error("[auth] failed to upsert user:", e);
+          }
+        }
       }
       return true;
     },

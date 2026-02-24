@@ -1,7 +1,7 @@
 import { getServerSession } from "next-auth/next";
 
 import { authOptions } from "@/auth";
-import { supabaseAdmin } from "@/lib/supabaseAdmin";
+import { prisma } from "@/lib/db";
 import { getUserIdByLogin } from "@/lib/freshness";
 
 export const runtime = "nodejs";
@@ -26,58 +26,42 @@ export async function GET(req: Request) {
   const limitRaw = url.searchParams.get("limit");
   const limit = Math.max(1, Math.min(200, Number(limitRaw ?? "50") || 50));
 
-  const { data: tokRow } = await supabaseAdmin
-    .from("intent_extension_tokens")
-    .select("created_at,last_used_at,label")
-    .eq("user_id", userId)
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  const tokRow = await prisma.intentExtensionToken.findFirst({
+    where: { userId },
+    orderBy: { createdAt: "desc" },
+    select: { createdAt: true, lastUsedAt: true, label: true },
+  });
 
-  const { data: evRows, error: evErr } = await supabaseAdmin
-    .from("intent_events")
-    .select("ts,type,payload,session_id")
-    .eq("user_id", userId)
-    .order("ts", { ascending: false })
-    .limit(limit);
+  const evRows = await prisma.intentEvent.findMany({
+    where: { userId },
+    orderBy: { ts: "desc" },
+    take: limit,
+    select: { ts: true, type: true, payload: true, sessionId: true, session: { select: { repoRoot: true, startedAt: true } } },
+  });
 
-  if (evErr) {
-    console.error("[telemetry] failed to read events:", evErr.message);
-    return new Response("Failed to read events", { status: 500 });
-  }
-
-  const events = (evRows ?? []) as EventRow[];
-  const sessionIds = [...new Set(events.map((e) => e.session_id).filter(Boolean))];
-
-  let sessionsById: Record<string, { repo_root: string | null; started_at: string | null }> = {};
-  if (sessionIds.length) {
-    const { data: sessRows } = await supabaseAdmin
-      .from("intent_sessions")
-      .select("id,repo_root,started_at")
-      .in("id", sessionIds);
-
-    sessionsById = Object.fromEntries(
-      (sessRows ?? []).map((s: any) => [
-        String(s.id),
-        { repo_root: typeof s.repo_root === "string" ? s.repo_root : null, started_at: typeof s.started_at === "string" ? s.started_at : null },
-      ]),
-    );
-  }
+  const events = (evRows ?? []).map((e) => ({
+    ts: e.ts.toISOString(),
+    type: e.type,
+    payload: e.payload ?? {},
+    session_id: e.sessionId,
+    repo_root: e.session?.repoRoot ?? null,
+    started_at: e.session?.startedAt ? e.session.startedAt.toISOString() : null,
+  })) as Array<EventRow & { repo_root: string | null; started_at: string | null }>;
 
   const payload = {
     ok: true,
     token: tokRow
       ? {
           label: tokRow.label ?? null,
-          created_at: tokRow.created_at ?? null,
-          last_used_at: tokRow.last_used_at ?? null,
+          created_at: tokRow.createdAt?.toISOString?.() ?? null,
+          last_used_at: tokRow.lastUsedAt?.toISOString?.() ?? null,
         }
       : null,
-    events: events.map((e) => ({
+    events: events.map((e: any) => ({
       ts: e.ts,
       type: e.type,
       session_id: e.session_id,
-      repo_root: sessionsById[e.session_id]?.repo_root ?? null,
+      repo_root: e.repo_root ?? null,
       payload: e.payload ?? {},
     })),
   };

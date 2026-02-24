@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 
-import { supabase } from "@/lib/supabase";
+import { prisma } from "@/lib/db";
 
 export const runtime = "nodejs";
 
@@ -31,20 +31,19 @@ export async function POST(req: Request) {
   if (!token) return new Response("Unauthorized", { status: 401 });
 
   const tokenHash = sha256Hex(token);
-  const { data: tokRow, error: tokErr } = await supabase
-    .from("intent_extension_tokens")
-    .select("user_id")
-    .eq("token_hash", tokenHash)
-    .single();
+  const tokRow = await prisma.intentExtensionToken.findUnique({
+    where: { tokenHash },
+    select: { userId: true },
+  });
 
-  if (tokErr || !tokRow?.user_id) return new Response("Unauthorized", { status: 401 });
+  if (!tokRow?.userId) return new Response("Unauthorized", { status: 401 });
 
   // Best-effort: touch last_used_at (don't fail ingestion if this fails).
   try {
-    await supabase
-      .from("intent_extension_tokens")
-      .update({ last_used_at: new Date().toISOString() })
-      .eq("token_hash", tokenHash);
+    await prisma.intentExtensionToken.update({
+      where: { tokenHash },
+      data: { lastUsedAt: new Date() },
+    });
   } catch {
     // ignore
   }
@@ -68,20 +67,21 @@ export async function POST(req: Request) {
   const incomingEvents = Array.isArray(body?.events) ? (body?.events as IncomingEvent[]) : [];
 
   // Upsert session row so inserts don't fail on FK.
-  const { error: sessErr } = await supabase
-    .from("intent_sessions")
-    .upsert(
-      {
-        id: sessionId,
-        user_id: tokRow.user_id,
-        repo_root: repoRoot,
-        started_at: startedAt ?? new Date().toISOString(),
+  try {
+    await prisma.intentSession.upsert({
+      where: { id: sessionId },
+      update: {
+        repoRoot,
       },
-      { onConflict: "id" },
-    );
-
-  if (sessErr) {
-    console.error("[telemetry] failed to upsert session:", sessErr.message);
+      create: {
+        id: sessionId,
+        userId: tokRow.userId,
+        repoRoot,
+        startedAt: startedAt ? new Date(startedAt) : new Date(),
+      },
+    });
+  } catch (e) {
+    console.error("[telemetry] failed to upsert session:", e);
     return new Response("Failed to upsert session", { status: 500 });
   }
 
@@ -92,21 +92,22 @@ export async function POST(req: Request) {
       const payload = e.payload && typeof e.payload === "object" ? e.payload : {};
       return type && ts
         ? {
-            user_id: tokRow.user_id,
-            session_id: sessionId,
-            ts,
+            userId: tokRow.userId,
+            sessionId,
+            ts: new Date(ts),
             type,
             payload,
           }
         : null;
     })
-    .filter(Boolean) as Array<{ user_id: string; session_id: string; ts: string; type: string; payload: object }>;
+    .filter(Boolean) as Array<{ userId: string; sessionId: string; ts: Date; type: string; payload: object }>;
 
   if (!rows.length) return Response.json({ ok: true, inserted: 0 });
 
-  const { error: insErr } = await supabase.from("intent_events").insert(rows);
-  if (insErr) {
-    console.error("[telemetry] failed to insert events:", insErr.message);
+  try {
+    await prisma.intentEvent.createMany({ data: rows as any[] });
+  } catch (e) {
+    console.error("[telemetry] failed to insert events:", e);
     return new Response("Failed to insert events", { status: 500 });
   }
 
