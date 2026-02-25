@@ -112,7 +112,7 @@ function summarize(ev: TelemetryEvent): { title: string; meta: string } {
   return { title: ev.type, meta: "" };
 }
 
-export function TelemetryFeedClient() {
+export function TelemetryFeedClient(props: { variant?: "default" | "dashboard" } = {}) {
   const [data, setData] = useState<RecentResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -224,8 +224,22 @@ export function TelemetryFeedClient() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const variant = props.variant ?? "default";
+  const outerClass =
+    variant === "dashboard"
+      ? "bg-[#111] border border-[#222] rounded-xl p-6"
+      : "mt-6 rounded-2xl border border-border/50 bg-card/40 p-6";
+  const panelClass =
+    variant === "dashboard"
+      ? "mt-4 rounded-xl border border-[#222] bg-[#0a0a0a] p-4"
+      : "mt-4 rounded-xl border border-border/50 bg-background/30 p-4";
+  const eventClass =
+    variant === "dashboard"
+      ? "rounded-xl border border-[#222] bg-[#0a0a0a] p-4"
+      : "rounded-xl border border-border/50 bg-background/30 p-4";
+
   return (
-    <div className="mt-6 rounded-2xl border border-border/50 bg-card/40 p-6">
+    <div className={outerClass}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="text-[10px] font-semibold uppercase tracking-[0.25em] text-muted-foreground">
@@ -254,7 +268,7 @@ export function TelemetryFeedClient() {
         </div>
       ) : null}
 
-      <div className="mt-4 rounded-xl border border-border/50 bg-background/30 p-4">
+      <div className={panelClass}>
         <div className="text-[10px] font-semibold uppercase tracking-[0.25em] text-muted-foreground">Intent</div>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <div>
@@ -268,12 +282,19 @@ export function TelemetryFeedClient() {
         </div>
       </div>
 
-      <div className="mt-4 rounded-xl border border-border/50 bg-background/30 p-4">
+      <div className={panelClass}>
         <div className="text-[10px] font-semibold uppercase tracking-[0.25em] text-muted-foreground">Ask history</div>
         {ask.length ? (
           <div className="mt-3 space-y-2">
             {ask.map((it) => (
-              <div key={it.ask_id} className="rounded-xl border border-border/50 bg-card/20 p-3">
+              <div
+                key={it.ask_id}
+                className={
+                  variant === "dashboard"
+                    ? "rounded-xl border border-[#222] bg-[#0f0f0f] p-3"
+                    : "rounded-xl border border-border/50 bg-card/20 p-3"
+                }
+              >
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="font-mono text-[10px] text-muted-foreground">
                     {timeAgo(it.ts)}
@@ -305,7 +326,7 @@ export function TelemetryFeedClient() {
       </div>
 
       {loading && !data ? (
-        <div className="mt-4 rounded-xl border border-border/50 bg-background/30 p-4 text-sm text-muted-foreground">
+        <div className={variant === "dashboard" ? "mt-4 rounded-xl border border-[#222] bg-[#0a0a0a] p-4 text-sm text-muted-foreground" : "mt-4 rounded-xl border border-border/50 bg-background/30 p-4 text-sm text-muted-foreground"}>
           Loading telemetry…
         </div>
       ) : null}
@@ -317,7 +338,7 @@ export function TelemetryFeedClient() {
             return (
               <div
                 key={`${ev.ts}-${idx}`}
-                className="rounded-xl border border-border/50 bg-background/30 p-4"
+                className={eventClass}
               >
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="min-w-0">

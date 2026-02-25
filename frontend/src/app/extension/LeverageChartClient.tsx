@@ -37,7 +37,7 @@ function clamp01(x: number) {
   return Math.max(0, Math.min(1, x));
 }
 
-export function LeverageChartClient() {
+export function LeverageChartClient(props: { variant?: "default" | "dashboard" } = {}) {
   const [points, setPoints] = useState<Point[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -167,8 +167,22 @@ export function LeverageChartClient() {
     });
   }, [points]);
 
+  const variant = props.variant ?? "default";
+  const outerClass =
+    variant === "dashboard"
+      ? "bg-[#111] border border-[#222] rounded-xl p-6"
+      : "mt-6 rounded-2xl border border-border/50 bg-card/40 p-6";
+  const panelClass =
+    variant === "dashboard"
+      ? "mt-5 rounded-xl border border-[#222] bg-[#0a0a0a] p-3"
+      : "mt-5 rounded-xl border border-border/50 bg-background/30 p-3";
+  const softPanelClass =
+    variant === "dashboard"
+      ? "mt-4 rounded-xl border border-[#222] bg-[#0a0a0a] p-4 text-sm text-muted-foreground"
+      : "mt-4 rounded-xl border border-border/50 bg-background/30 p-4 text-sm text-muted-foreground";
+
   return (
-    <div className="mt-6 rounded-2xl border border-border/50 bg-card/40 p-6">
+    <div className={outerClass}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="text-[10px] font-semibold uppercase tracking-[0.25em] text-muted-foreground">
@@ -202,12 +216,12 @@ export function LeverageChartClient() {
       ) : null}
 
       {loading && !points.length ? (
-        <div className="mt-4 rounded-xl border border-border/50 bg-background/30 p-4 text-sm text-muted-foreground">
+        <div className={softPanelClass}>
           Loading leverage…
         </div>
       ) : null}
 
-      <div className="mt-5 rounded-xl border border-border/50 bg-background/30 p-3">
+      <div className={panelClass}>
         <div className="h-[220px] w-full">
           <canvas ref={canvasRef} className="h-full w-full" />
         </div>

@@ -6,8 +6,6 @@ import { CursorGlow } from "@/components/cursor-glow";
 import { DashboardRedesignClient } from "@/components/dashboard-redesign/DashboardRedesignClient";
 import { StickyProfileNavShell } from "@/components/shells/StickyProfileNavShell";
 import { ExtensionConnectClient } from "./ExtensionConnectClient";
-import { LeverageChartClient } from "./LeverageChartClient";
-import { TelemetryFeedClient } from "./TelemetryFeedClient";
 import { readLatestSnapshot } from "@/lib/snapshotStore";
 import { timeAgo } from "@/lib/timeAgo";
 
@@ -110,7 +108,7 @@ export default async function ExtensionPage() {
               <code className="font-mono text-foreground/80">Prompt Leverage: Set Telemetry Token</code>.
             </p>
             <div className="mt-6">
-              <ExtensionConnectClient />
+              <ExtensionConnectClient login={login} />
             </div>
 
             <div className="mt-6 grid gap-3 sm:grid-cols-2">
@@ -134,8 +132,6 @@ export default async function ExtensionPage() {
             </div>
           </div>
 
-          <LeverageChartClient />
-          <TelemetryFeedClient />
         </div>
         <div className="mx-auto max-w-7xl pb-20">
           <div className="mt-6">

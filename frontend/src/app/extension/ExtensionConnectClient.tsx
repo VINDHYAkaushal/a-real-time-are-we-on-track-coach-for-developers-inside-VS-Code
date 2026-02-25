@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 
-export function ExtensionConnectClient() {
+export function ExtensionConnectClient(props: { login: string }) {
   const [token, setToken] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -10,11 +10,38 @@ export function ExtensionConnectClient() {
   const [lastUsedAt, setLastUsedAt] = useState<string | null>(null);
   const [hasTokenRow, setHasTokenRow] = useState<boolean>(false);
 
+  const storageKey = useMemo(() => {
+    const login = (props.login ?? "").trim().toLowerCase();
+    return `devpulse.extensionToken.${login || "unknown"}`;
+  }, [props.login]);
+
   const masked = useMemo(() => {
     if (!token) return null;
     if (token.length <= 10) return token;
     return `${token.slice(0, 6)}…${token.slice(-4)}`;
   }, [token]);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as { token?: unknown; expiresAt?: unknown };
+      const cachedToken = typeof parsed?.token === "string" ? parsed.token : null;
+      const cachedExpiresAt = typeof parsed?.expiresAt === "string" ? parsed.expiresAt : null;
+      if (!cachedToken) return;
+      if (cachedExpiresAt) {
+        const ms = new Date(cachedExpiresAt).getTime();
+        if (Number.isFinite(ms) && ms <= Date.now()) {
+          localStorage.removeItem(storageKey);
+          return;
+        }
+      }
+      setToken(cachedToken);
+      setExpiresAt(cachedExpiresAt);
+    } catch {
+      // ignore
+    }
+  }, [storageKey]);
 
   async function mint(rotate: boolean) {
     setLoading(true);
@@ -31,8 +58,14 @@ export function ExtensionConnectClient() {
       }
       const json = (await res.json()) as { token?: unknown; expiresAt?: unknown };
       if (typeof json.token !== "string" || !json.token) throw new Error("Invalid token response");
+      const exp = typeof json.expiresAt === "string" ? json.expiresAt : null;
       setToken(json.token);
-      setExpiresAt(typeof json.expiresAt === "string" ? json.expiresAt : null);
+      setExpiresAt(exp);
+      try {
+        localStorage.setItem(storageKey, JSON.stringify({ token: json.token, expiresAt: exp }));
+      } catch {
+        // ignore
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to mint token");
     } finally {
@@ -47,6 +80,16 @@ export function ExtensionConnectClient() {
     } catch {
       // ignore
     }
+  }
+
+  function forget() {
+    try {
+      localStorage.removeItem(storageKey);
+    } catch {
+      // ignore
+    }
+    setToken(null);
+    setExpiresAt(null);
   }
 
   useEffect(() => {
@@ -110,6 +153,15 @@ export function ExtensionConnectClient() {
         >
           rotate token
         </button>
+        {token ? (
+          <button
+            onClick={forget}
+            disabled={loading}
+            className="inline-flex rounded-xl border border-border/50 bg-card/30 px-4 py-2 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/30 hover:text-primary disabled:opacity-60"
+          >
+            forget token
+          </button>
+        ) : null}
         <span
           className={[
             "inline-flex items-center gap-2 rounded-full border px-3 py-1 font-mono text-[11px]",
