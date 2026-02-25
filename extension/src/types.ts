@@ -4,6 +4,7 @@ export type CommandKind = "test" | "build" | "lint" | "typecheck" | "format" | "
 
 export type IntentEventType =
   | "SESSION_STARTED"
+  | "TOKEN_SET"
   | "INTENT_SET"
   | "ASK_PROMPT"
   | "ASK_RESPONSE"

@@ -918,6 +918,19 @@ export function activate(context: vscode.ExtensionContext) {
       });
       if (typeof val === "string") {
         await vscode.workspace.getConfiguration("promptLeverage").update("token", val, vscode.ConfigurationTarget.Global);
+        // Emit an immediate ping so the website can show "Connected" without waiting
+        // for the next periodic flush or a new step.
+        push({
+          ts: nowIso(),
+          type: "TOKEN_SET",
+          payload: {
+            sessionId,
+            repoRoot,
+            token_len: val.length,
+          },
+        });
+        publish();
+        void flushNow();
         vscode.window.showInformationMessage("Prompt Leverage: token saved.");
       }
     }),
