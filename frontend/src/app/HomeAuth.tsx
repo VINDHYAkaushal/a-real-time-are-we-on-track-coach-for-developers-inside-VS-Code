@@ -139,7 +139,11 @@ export function HomeAuth() {
     <div className="rounded-xl border border-border bg-card/60 glass p-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
-          <div className="font-mono text-xs uppercase tracking-widest text-muted-foreground">Connected</div>
+          <div className="inline-flex items-center gap-2 rounded-full border border-primary/40 bg-primary/10 px-3 py-1 font-mono text-[11px] text-primary">
+            <span className="inline-block h-1.5 w-1.5 rounded-full bg-primary" />
+            <span className="uppercase tracking-widest">Connected</span>
+            {login ? <span className="text-primary/80 font-semibold">@{login}</span> : null}
+          </div>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <div className="text-lg font-semibold">GitHub linked</div>
             {login ? (
