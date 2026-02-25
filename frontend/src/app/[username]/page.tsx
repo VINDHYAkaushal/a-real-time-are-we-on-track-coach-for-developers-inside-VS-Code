@@ -391,7 +391,7 @@ export default async function ProfilePage({
   const sp = (await searchParams) ?? {};
   const q = typeof sp.q === "string" ? sp.q.trim() : "";
   const section = (typeof sp.section === "string" ? sp.section : "all").toLowerCase();
-  const activeSection = section === "output" || section === "hygiene" ? section : "all";
+  const activeSection = section === "output" || section === "hygiene" || section === "cognitive" ? section : "all";
   const tokens = q.toLowerCase().split(/\s+/).filter(Boolean);
 
   function matches(terms: string[]) {
@@ -399,15 +399,54 @@ export default async function ProfilePage({
     return tokens.every((tok) => terms.some((t) => t.includes(tok)));
   }
 
-  const showAI = activeSection === "all" && matches(["ai", "analysis", "strength", "strengths", "work", "style"]);
+  const fixedAITerms = ["ai", "analysis", "strength", "strengths", "work", "style", "summary"];
+  const fixedOutputTerms = [
+    "output",
+    "build",
+    "buildscore",
+    "score",
+    "commit",
+    "commits",
+    "streak",
+    "activity",
+    "heatmap",
+    "language",
+    "languages",
+    "skill",
+    "fingerprint",
+    "radar",
+  ];
+  const fixedHygieneTerms = ["hygiene", "process", "artifact", "artifacts", "repo", "repos", "ci", "tested", "tests", "fork", "stars"];
+  const fixedCognitiveTerms = ["cognitive", "infrastructure", "infra", "extension", "telemetry", "leverage", "loop", "looping", "drift", "convergence"];
+
+  const dynamicOutputTerms = [
+    ...fixedOutputTerms,
+    ...topLanguages.map((l) => l.name.toLowerCase()),
+  ];
+  const dynamicHygieneTerms = [
+    ...fixedHygieneTerms,
+    ...topRepos.map((r) => r.name.toLowerCase()),
+  ];
+
+  const showAI = activeSection === "all" && matches(fixedAITerms);
   const showOutput =
     (activeSection === "all" || activeSection === "output") &&
-    matches(["output", "build", "buildscore", "score", "commit", "commits", "streak", "activity", "heatmap", "language", "languages", "skill", "fingerprint"]);
+    matches(dynamicOutputTerms);
   const showHygiene =
     (activeSection === "all" || activeSection === "hygiene") &&
-    matches(["hygiene", "process", "artifact", "artifacts", "repo", "repos", "ci", "tested", "tests", "fork", "stars"]);
+    matches(dynamicHygieneTerms);
+  const showCognitive =
+    (activeSection === "all" || activeSection === "cognitive") &&
+    matches(fixedCognitiveTerms);
 
-  const showAny = showAI || showOutput || showHygiene;
+  const showAny = showAI || showOutput || showHygiene || showCognitive;
+
+  // When searching within a section, hide non-matching sub-panels (still no new metrics).
+  const showOutputActivity = showOutput && matches(["build activity", "activity", "heatmap", "commit", "commits", "streak", "actions"]);
+  const showOutputSkill = showOutput && matches(["skill", "fingerprint", "radar"]);
+  const showOutputLanguages =
+    showOutput &&
+    matches(["language", "languages", ...topLanguages.map((l) => l.name.toLowerCase())]);
 
   function pillClass(active: boolean) {
     return [
@@ -520,6 +559,9 @@ export default async function ProfilePage({
                   <Link href={`?section=hygiene${q ? `&q=${encodeURIComponent(q)}` : ""}`} className={pillClass(activeSection === "hygiene")}>
                     process hygiene
                   </Link>
+                  <Link href={`?section=cognitive${q ? `&q=${encodeURIComponent(q)}` : ""}`} className={pillClass(activeSection === "cognitive")}>
+                    cognitive infra
+                  </Link>
                 </div>
                 <form method="GET" className="flex items-center gap-2">
                   <input type="hidden" name="section" value={activeSection} />
@@ -600,7 +642,8 @@ export default async function ProfilePage({
                 </div>
 
                 {/* Build Activity heatmap */}
-                <div className="rounded-xl border border-border/40 bg-background/20 p-5">
+                {showOutputActivity ? (
+                  <div className="rounded-xl border border-border/40 bg-background/20 p-5">
                   <div className="flex items-start justify-between gap-4">
                     <div>
                       <h2 className="text-lg font-bold tracking-tight">Build Activity</h2>
@@ -620,12 +663,14 @@ export default async function ProfilePage({
                   <div className="mt-5">
                     <ContributionHeatmap days={calendar} />
                   </div>
-                </div>
+                  </div>
+                ) : null}
 
                 {/* Skill Fingerprint + Languages row */}
                 <div className="mt-6 grid gap-6 md:grid-cols-2">
                   {/* Skill Fingerprint */}
-                  <section className="rounded-xl border border-border/40 bg-background/20 p-5">
+                  {showOutputSkill ? (
+                    <section className="rounded-xl border border-border/40 bg-background/20 p-5">
                     <h2 className="text-lg font-bold tracking-tight">Skill Fingerprint</h2>
                     <p className="mt-1 text-xs text-muted-foreground">Unique to you — based on verified usage</p>
                     <div className="mt-4 flex items-center justify-center">
@@ -633,10 +678,12 @@ export default async function ProfilePage({
                         <SkillRadar sub={sub} />
                       </div>
                     </div>
-                  </section>
+                    </section>
+                  ) : null}
 
                   {/* Languages */}
-                  <section className="rounded-xl border border-border/40 bg-background/20 p-5">
+                  {showOutputLanguages ? (
+                    <section className="rounded-xl border border-border/40 bg-background/20 p-5">
                     <h2 className="text-lg font-bold tracking-tight">Languages</h2>
                     <p className="mt-1 text-xs text-muted-foreground">Verified by commit analysis — not self-reported</p>
                     <div className="mt-5 space-y-4">
@@ -655,7 +702,31 @@ export default async function ProfilePage({
                         </div>
                       ))}
                     </div>
-                  </section>
+                    </section>
+                  ) : null}
+                </div>
+              </section>
+            ) : null}
+
+            {/* Cognitive infra (placeholder until telemetry visuals land on profile) */}
+            {showCognitive ? (
+              <section className="rounded-xl border border-border/50 bg-card/40 p-6">
+                <div className="mb-4 flex items-center gap-3">
+                  <div className="h-px w-6 bg-border/50" />
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.25em] text-muted-foreground">Cognitive infrastructure</span>
+                </div>
+                <div className="rounded-xl border border-border/40 bg-background/20 p-5">
+                  <div className="text-sm text-muted-foreground">
+                    Connect the Cursor extension to unlock cognitive signals (convergence, loop detection, drift).
+                  </div>
+                  <div className="mt-4">
+                    <Link
+                      href="/extension"
+                      className="inline-flex rounded-xl border border-border/50 bg-card/40 px-4 py-2 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
+                    >
+                      connect extension →
+                    </Link>
+                  </div>
                 </div>
               </section>
             ) : null}
