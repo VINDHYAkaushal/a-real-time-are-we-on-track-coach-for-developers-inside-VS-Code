@@ -36,6 +36,7 @@ export interface SignalProposal {
   author: string;
   upvotes: number;
   comments: number;
+  viewerHasUpvoted?: boolean;
   description: string;
   problemStatement: string;
   version: string;

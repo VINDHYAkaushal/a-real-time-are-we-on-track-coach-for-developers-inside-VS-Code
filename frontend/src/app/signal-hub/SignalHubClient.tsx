@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
 import type { SignalCategory, SignalProposal, SignalStatus } from "@/lib/signals/types";
@@ -181,6 +181,184 @@ function SubmitProposalDialog({
   );
 }
 
+type ProposalComment = {
+  id: string;
+  body: string;
+  createdAt: string;
+  author: string;
+  avatarUrl: string | null;
+};
+
+function CommentsDialog({
+  open,
+  proposal,
+  onClose,
+  onChanged,
+}: {
+  open: boolean;
+  proposal: SignalProposal | null;
+  onClose: () => void;
+  onChanged: () => void;
+}) {
+  const [comments, setComments] = useState<ProposalComment[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [posting, setPosting] = useState(false);
+  const [body, setBody] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const proposalId = proposal?.id ?? null;
+
+  const load = useCallback(async () => {
+    if (!proposalId) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/signal-hub/proposals/${encodeURIComponent(proposalId)}/comments`, {
+        method: "GET",
+        headers: { "Cache-Control": "no-cache" },
+      });
+      if (!res.ok) {
+        const text = await res.text().catch(() => "");
+        throw new Error(text || `HTTP ${res.status}`);
+      }
+      const json = (await res.json()) as { comments?: ProposalComment[] };
+      setComments(Array.isArray(json.comments) ? json.comments : []);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to load comments");
+    } finally {
+      setLoading(false);
+    }
+  }, [proposalId]);
+
+  useEffect(() => {
+    if (!open || !proposalId) return;
+    setComments([]);
+    setError(null);
+    void load();
+  }, [open, proposalId, load]);
+
+  async function submit() {
+    if (!proposalId) return;
+    const text = body.trim();
+    if (!text) return;
+    setPosting(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/signal-hub/proposals/${encodeURIComponent(proposalId)}/comments`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ body: text }),
+      });
+      if (!res.ok) {
+        const t = await res.text().catch(() => "");
+        throw new Error(t || `HTTP ${res.status}`);
+      }
+      setBody("");
+      await load();
+      onChanged();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to post comment");
+    } finally {
+      setPosting(false);
+    }
+  }
+
+  if (!open || !proposal) return null;
+
+  return (
+    <div className="fixed inset-0 z-[110] flex items-center justify-center px-4">
+      <button type="button" className="absolute inset-0 bg-black/70" aria-label="Close" onClick={onClose} />
+      <div className="relative w-full max-w-2xl rounded-2xl border border-border/60 bg-background/95 backdrop-blur-xl p-6 shadow-2xl">
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <div className="text-[10px] font-semibold uppercase tracking-[0.25em] text-muted-foreground">
+              Discussion
+            </div>
+            <h2 className="mt-2 truncate text-xl font-bold tracking-tight">{proposal.name}</h2>
+            <p className="mt-2 text-sm text-muted-foreground">
+              {proposal.comments} comments · {proposal.upvotes} upvotes
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              className="rounded-lg border border-border/50 bg-card/40 px-3 py-1.5 font-mono text-xs text-muted-foreground hover:border-primary/40 hover:text-primary transition-colors"
+              onClick={() => load()}
+              disabled={loading}
+            >
+              {loading ? "loading…" : "refresh"}
+            </button>
+            <button
+              type="button"
+              className="rounded-lg border border-border/50 bg-card/40 px-3 py-1.5 font-mono text-xs text-muted-foreground hover:border-primary/40 hover:text-primary transition-colors"
+              onClick={onClose}
+            >
+              esc
+            </button>
+          </div>
+        </div>
+
+        <div className="mt-5 grid gap-3">
+          <div className="grid gap-2">
+            <div className="text-xs text-muted-foreground">Add a comment</div>
+            <textarea
+              value={body}
+              onChange={(e) => setBody(e.target.value)}
+              className="min-h-[84px] w-full rounded-lg border border-border/50 bg-background/40 px-3 py-2 text-sm text-foreground"
+              placeholder="Ask for an API surface, share a study link, or propose an acceptance test…"
+            />
+            <div className="flex items-center justify-between">
+              <div className="text-[11px] text-muted-foreground font-mono">{Math.max(0, 2000 - body.length)} left</div>
+              <button
+                type="button"
+                className="inline-flex items-center justify-center rounded-xl border border-primary/50 bg-primary/10 px-4 py-2 text-sm text-primary hover:bg-primary hover:text-primary-foreground transition-colors disabled:opacity-60"
+                onClick={submit}
+                disabled={posting || !body.trim()}
+              >
+                {posting ? "posting…" : "post comment"}
+              </button>
+            </div>
+          </div>
+
+          {error ? (
+            <div className="rounded-lg border border-red-500/20 bg-red-500/10 p-3 text-sm text-red-200">
+              {error}
+            </div>
+          ) : null}
+
+          <div className="mt-2 rounded-xl border border-border/50 bg-card/20 p-4">
+            <div className="flex items-center justify-between">
+              <div className="text-xs text-muted-foreground">{comments.length ? "Newest first" : "No comments yet"}</div>
+              <button
+                type="button"
+                className="rounded-lg border border-border/50 bg-card/40 px-3 py-1.5 font-mono text-xs text-muted-foreground hover:border-primary/40 hover:text-primary transition-colors"
+                onClick={() => load()}
+                disabled={loading}
+              >
+                refresh
+              </button>
+            </div>
+            <div className="mt-3 grid gap-3 max-h-[44vh] overflow-auto pr-1">
+              {comments.map((c) => (
+                <div key={c.id} className="rounded-lg border border-border/40 bg-background/30 p-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0 text-xs text-muted-foreground">
+                      <span className="font-mono text-foreground">{c.author}</span>{" "}
+                      <span className="opacity-70">· {new Date(c.createdAt).toLocaleString()}</span>
+                    </div>
+                  </div>
+                  <div className="mt-2 whitespace-pre-wrap text-sm text-foreground">{c.body}</div>
+                </div>
+              ))}
+              {loading ? <div className="text-sm text-muted-foreground">Loading…</div> : null}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function SignalHubClient({
   proposals: allProposals,
   coreSignals,
@@ -193,6 +371,15 @@ export function SignalHubClient({
   const [category, setCategory] = useState<"all" | SignalCategory>("all");
   const [sortBy, setSortBy] = useState<"upvotes" | "comments" | "recent">("upvotes");
   const [open, setOpen] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [commentsOpen, setCommentsOpen] = useState(false);
+  const [commentsProposalId, setCommentsProposalId] = useState<string | null>(null);
+
+  const commentsProposal = useMemo(
+    () => (commentsProposalId ? allProposals.find((p) => p.id === commentsProposalId) ?? null : null),
+    [commentsProposalId, allProposals],
+  );
 
   const proposals = useMemo(() => {
     const filtered = allProposals.filter((p) => {
@@ -217,6 +404,15 @@ export function SignalHubClient({
           router.refresh();
         }}
       />
+      <CommentsDialog
+        open={commentsOpen}
+        proposal={commentsProposal}
+        onClose={() => {
+          setCommentsOpen(false);
+          setCommentsProposalId(null);
+        }}
+        onChanged={() => router.refresh()}
+      />
       <header className="mb-8 animate-fade-in-up">
         <div className="flex items-start justify-between gap-4">
           <div className="max-w-3xl">
@@ -237,6 +433,12 @@ export function SignalHubClient({
           </button>
         </div>
       </header>
+
+      {actionError ? (
+        <div className="mb-6 rounded-xl border border-red-500/20 bg-red-500/10 p-4 text-sm text-red-200">
+          {actionError}
+        </div>
+      ) : null}
 
       <div className="grid grid-cols-12 gap-6">
         <FiltersSidebar
@@ -266,7 +468,36 @@ export function SignalHubClient({
           </section>
 
           {proposals.map((p) => (
-            <ProposalCard key={p.id} proposal={p} />
+            <ProposalCard
+              key={p.id}
+              proposal={p}
+              busy={busyId === p.id}
+              onToggleUpvote={async (proposal) => {
+                setBusyId(proposal.id);
+                setActionError(null);
+                try {
+                  const res = await fetch(`/api/signal-hub/proposals/${encodeURIComponent(proposal.id)}/upvote`, {
+                    method: proposal.viewerHasUpvoted ? "DELETE" : "POST",
+                  });
+                  if (!res.ok) {
+                    const t = await res.text().catch(() => "");
+                    if (res.status === 401) throw new Error("Unauthorized");
+                    throw new Error(t || `HTTP ${res.status}`);
+                  }
+                  router.refresh();
+                } catch (e) {
+                  const msg = e instanceof Error ? e.message : "Failed to upvote";
+                  setActionError(msg.includes("Unauthorized") ? "Sign in to upvote proposals." : msg);
+                } finally {
+                  setBusyId(null);
+                }
+              }}
+              onOpenComments={(proposal) => {
+                setCommentsProposalId(proposal.id);
+                setCommentsOpen(true);
+                setActionError(null);
+              }}
+            />
           ))}
         </section>
       </div>
