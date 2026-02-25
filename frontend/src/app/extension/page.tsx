@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { authOptions } from "@/auth";
 import { CursorGlow } from "@/components/cursor-glow";
+import { DashboardRedesignClient } from "@/components/dashboard-redesign/DashboardRedesignClient";
 import { StickyProfileNavShell } from "@/components/shells/StickyProfileNavShell";
 import { ExtensionConnectClient } from "./ExtensionConnectClient";
 import { LeverageChartClient } from "./LeverageChartClient";
@@ -83,7 +84,7 @@ export default async function ExtensionPage() {
       isOwner={true}
     >
       <CursorGlow />
-      <div className="mx-auto max-w-3xl pb-20">
+      <div className="mx-auto max-w-3xl pb-10">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <div className="font-mono text-xs text-muted-foreground">
               signed in as{" "}
@@ -135,6 +136,11 @@ export default async function ExtensionPage() {
 
           <LeverageChartClient />
           <TelemetryFeedClient />
+        </div>
+        <div className="mx-auto max-w-7xl pb-20">
+          <div className="mt-6">
+            <DashboardRedesignClient />
+          </div>
         </div>
     </StickyProfileNavShell>
   );
