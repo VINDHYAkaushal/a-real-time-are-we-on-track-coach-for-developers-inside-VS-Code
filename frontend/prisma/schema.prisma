@@ -22,8 +22,46 @@ model User {
   extensionToken IntentExtensionToken?
   intentSessions IntentSession[]
   intentEvents   IntentEvent[]
+  signalProposals SignalProposal[]
 
   @@map("users")
+}
+
+enum SignalStatus {
+  Draft
+  UnderReview @map("Under Review")
+  Accepted
+  Rejected
+  Experimental
+}
+
+enum SignalCategory {
+  Architecture
+  Infrastructure
+  Collaboration
+  Documentation
+  Refactoring
+  Impact
+}
+
+model SignalProposal {
+  id               String        @id @default(uuid()) @db.Uuid
+  name             String
+  category         SignalCategory
+  status           SignalStatus  @default(Draft)
+  authorId         String        @db.Uuid @map("author_id")
+  description      String
+  problemStatement String        @map("problem_statement")
+  version          String        @default("v0.1")
+  researchBacked   Boolean       @default(false) @map("research_backed")
+  createdAt        DateTime      @default(now()) @map("created_at")
+  updatedAt        DateTime      @updatedAt @map("updated_at")
+
+  author User @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([status, updatedAt(sort: Desc)])
+  @@index([category, updatedAt(sort: Desc)])
+  @@map("signal_proposals")
 }
 
 model Profile {
