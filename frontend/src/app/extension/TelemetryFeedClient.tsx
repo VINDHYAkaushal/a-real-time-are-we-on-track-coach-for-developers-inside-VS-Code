@@ -237,6 +237,10 @@ export function TelemetryFeedClient(props: { variant?: "default" | "dashboard" }
     variant === "dashboard"
       ? "rounded-xl border border-[#222] bg-[#0a0a0a] p-4"
       : "rounded-xl border border-border/50 bg-background/30 p-4";
+  const eventsListClass =
+    variant === "dashboard"
+      ? "mt-5 max-h-[420px] overflow-y-auto space-y-2 pr-2"
+      : "mt-5 max-h-[520px] overflow-y-auto space-y-2 pr-2";
 
   return (
     <div className={outerClass}>
@@ -332,7 +336,7 @@ export function TelemetryFeedClient(props: { variant?: "default" | "dashboard" }
       ) : null}
 
       {data?.events?.length ? (
-        <div className="mt-5 space-y-2">
+        <div className={eventsListClass}>
           {data.events.slice(0, 40).map((ev, idx) => {
             const s = summarize(ev);
             return (

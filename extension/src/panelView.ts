@@ -434,7 +434,7 @@ export function renderPromptLeverageHtml(opts?: { variant?: "view" | "hud" }) {
       function renderData() {
         const gProg = Number(data.globalProgress) || 0;
         globalBar.style.width = Math.max(0, Math.min(100, gProg)) + "%";
-        globalPct.textContent = gProg ? (gProg + "% complete") : "—";
+        globalPct.textContent = Math.max(0, Math.min(100, gProg)) + "% complete";
 
         const goals = Array.isArray(data.goals) ? data.goals : [];
         const idx = Math.max(0, Math.min(goals.length ? goals.length - 1 : 0, Number(data.currentGoalIndex) || 0));
@@ -447,7 +447,7 @@ export function renderPromptLeverageHtml(opts?: { variant?: "view" | "hud" }) {
 
         const localProgress = typeof cur?.progress === "number" ? cur.progress : 0;
         localBar.style.width = Math.max(0, Math.min(100, localProgress)) + "%";
-        localPct.textContent = localProgress ? (localProgress + "% complete") : "—";
+        localPct.textContent = Math.max(0, Math.min(100, localProgress)) + "% complete";
 
         renderSpark(cur?.leverageTrend || []);
 

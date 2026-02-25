@@ -6,6 +6,7 @@ import type { OptimizerState, SessionMode, TelemetryEvent } from "./types";
 import { flushEvents } from "./telemetryClient";
 import { PromptLeverageHudPanel } from "./hudPanel";
 import { AskPanel } from "./askPanel";
+import { PromptLeveragePanelTab } from "./panelTab";
 
 function nowIso() {
   return new Date().toISOString();
@@ -53,38 +54,46 @@ export function activate(context: vscode.ExtensionContext) {
     filesModified: number;
     leverageTrend: number[]; // 0..100
     progress: number; // 0..100
+    touchedFiles: Set<string>;
   };
 
   const localGoals: LocalGoal[] = [];
   let currentGoalIndex = 0;
 
+  const newLocalGoal = (name: string): LocalGoal => ({
+    name,
+    startedAtMs: Date.now(),
+    promptCount: 0,
+    filesModified: 0,
+    leverageTrend: [],
+    progress: 0,
+    touchedFiles: new Set<string>(),
+  });
+
+  const isEmptyPlaceholderGoal = (g: LocalGoal) =>
+    g.name === "" &&
+    g.promptCount === 0 &&
+    g.filesModified === 0 &&
+    g.leverageTrend.length === 0 &&
+    g.progress === 0 &&
+    g.touchedFiles.size === 0;
+
+  const ensureLocalGoal = () => {
+    if (localGoals.length) return;
+    localGoals.push(newLocalGoal(localIntent ?? ""));
+    currentGoalIndex = 0;
+  };
+
   if (localIntent) {
-    localGoals.push({
-      name: localIntent,
-      startedAtMs: Date.now(),
-      promptCount: 0,
-      filesModified: 0,
-      leverageTrend: [],
-      progress: 0,
-    });
+    localGoals.push(newLocalGoal(localIntent));
     currentGoalIndex = 0;
   }
+  // Always keep at least one goal object so the panel "Statistics" tab can render.
+  ensureLocalGoal();
 
   const buildPanelData = () => {
-    const goals = localGoals.length
-      ? localGoals
-      : localIntent
-        ? [
-            {
-              name: localIntent,
-              startedAtMs: Date.now(),
-              promptCount: 0,
-              filesModified: 0,
-              leverageTrend: [],
-              progress: 0,
-            } satisfies LocalGoal,
-          ]
-        : [];
+    ensureLocalGoal();
+    const goals = localGoals;
 
     const avgP =
       latestState?.trajectory?.length
@@ -115,25 +124,28 @@ export function activate(context: vscode.ExtensionContext) {
     };
   };
 
-  const provider = new PromptLeverageViewProvider(
-    context,
-    () => latestState,
-    () => buildPanelData(),
-    (scope, text) => {
+  const onIntent = (scope: "global" | "local", text: string) => {
     const clean = text.trim().slice(0, 800);
     if (scope === "global") globalIntent = clean || null;
     if (scope === "local") {
       localIntent = clean || null;
       if (localIntent) {
-        localGoals.push({
-          name: localIntent,
-          startedAtMs: Date.now(),
-          promptCount: 0,
-          filesModified: 0,
-          leverageTrend: [],
-          progress: 0,
-        });
-        currentGoalIndex = localGoals.length - 1;
+        ensureLocalGoal();
+        const placeholder = localGoals.length === 1 && isEmptyPlaceholderGoal(localGoals[0]!);
+        if (placeholder) {
+          const g = localGoals[0]!;
+          g.name = localIntent;
+          g.startedAtMs = Date.now();
+          g.promptCount = 0;
+          g.filesModified = 0;
+          g.leverageTrend = [];
+          g.progress = 0;
+          g.touchedFiles.clear();
+          currentGoalIndex = 0;
+        } else {
+          localGoals.push(newLocalGoal(localIntent));
+          currentGoalIndex = localGoals.length - 1;
+        }
       }
     }
     void context.globalState.update("promptLeverage.globalIntent", globalIntent ?? undefined);
@@ -144,10 +156,14 @@ export function activate(context: vscode.ExtensionContext) {
       payload: { scope, text: clean || null },
     });
     publish();
-  },
-    ({ text, uploadFullText }) => {
-      void runAskInPanel(text, uploadFullText);
-    },
+  };
+
+  const provider = new PromptLeverageViewProvider(
+    context,
+    () => latestState,
+    () => buildPanelData(),
+    onIntent,
+    ({ text, uploadFullText }) => void runAskInPanel(text, uploadFullText),
   );
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider(PromptLeverageViewProvider.viewType, provider, {
@@ -203,9 +219,13 @@ export function activate(context: vscode.ExtensionContext) {
   let trajectory: OptimizerState["trajectory"] = [];
   let ignoredUntilTs: number | null = null;
   let hud: PromptLeverageHudPanel | null = null;
+  let panelTab: PromptLeveragePanelTab | null = null;
 
   let lastFlushOkAtMs: number | null = null;
   let lastFlushError: string | null = null;
+  let lastHeartbeatAtMs = 0;
+  const HEARTBEAT_MIN_PERIOD_MS = 30_000;
+  let flushing = false;
 
   function refreshConnIndicator() {
     const cfg = vscode.workspace.getConfiguration("promptLeverage");
@@ -289,6 +309,7 @@ export function activate(context: vscode.ExtensionContext) {
     buffered.push(ev);
 
     // Update current local goal stats (best-effort).
+    ensureLocalGoal();
     const cur = localGoals[currentGoalIndex] ?? null;
     if (!cur) return;
 
@@ -307,9 +328,18 @@ export function activate(context: vscode.ExtensionContext) {
   };
 
   const panelSink: AskSink = {
-    setStatus: (v) => provider.postAskStatus(v),
-    appendAssistant: (text, meta) => provider.postAskAppend({ role: "assistant", text, meta }),
-    appendSystem: (text, meta) => provider.postAskAppend({ role: "system", text, meta }),
+    setStatus: (v) => {
+      provider.postAskStatus(v);
+      panelTab?.postAskStatus(v);
+    },
+    appendAssistant: (text, meta) => {
+      provider.postAskAppend({ role: "assistant", text, meta });
+      panelTab?.postAskAppend({ role: "assistant", text, meta });
+    },
+    appendSystem: (text, meta) => {
+      provider.postAskAppend({ role: "system", text, meta });
+      panelTab?.postAskAppend({ role: "system", text, meta });
+    },
   };
 
   const askPanelSink: AskSink = {
@@ -417,18 +447,34 @@ export function activate(context: vscode.ExtensionContext) {
     await runAsk({ text, uploadFullText, sink: panelSink });
   }
 
-  async function flushNow() {
+  async function flushNow(opts?: { heartbeat?: boolean }) {
+    if (flushing) return;
+    flushing = true;
+    try {
     const cfg = vscode.workspace.getConfiguration("promptLeverage");
     const serverUrl = cfg.get<string>("serverUrl") ?? "http://localhost:3000";
     const token = cfg.get<string>("token") ?? "";
-    if (!token || buffered.length === 0) {
+    if (!token) {
       refreshConnIndicator();
       return;
     }
 
-    snapshotFileActivity();
+    const now = Date.now();
+    const touching =
+      !!opts?.heartbeat && buffered.length === 0 && now - lastHeartbeatAtMs >= HEARTBEAT_MIN_PERIOD_MS;
+    if (touching) lastHeartbeatAtMs = now;
 
-    const events = buffered.splice(0, buffered.length);
+    if (buffered.length === 0) {
+      if (!touching) {
+        refreshConnIndicator();
+        return;
+      }
+    } else {
+      snapshotFileActivity();
+    }
+
+    // If we're idle, "touch" last_used_at without inserting events.
+    const events = touching ? [] : buffered.splice(0, buffered.length);
     const result = await flushEvents({
       serverUrl,
       token,
@@ -443,6 +489,9 @@ export function activate(context: vscode.ExtensionContext) {
     refreshConnIndicator();
     if (!result.ok) {
       buffered = [...events, ...buffered];
+    }
+    } finally {
+      flushing = false;
     }
   }
 
@@ -552,6 +601,8 @@ export function activate(context: vscode.ExtensionContext) {
     status.text = `$(pulse) Prompt: ${state.mode}`;
     provider.postState(state);
     provider.postData(buildPanelData());
+    panelTab?.postState(state);
+    panelTab?.postData(buildPanelData());
     hud?.postState(state);
 
     // Upload derived state so the website can graph leverage over time.
@@ -718,22 +769,7 @@ export function activate(context: vscode.ExtensionContext) {
     const interval = Math.max(1500, Math.min(60000, cfg.get<number>("flushIntervalMs") ?? 5000));
 
     flushTimer = setInterval(async () => {
-      const cfg2 = vscode.workspace.getConfiguration("promptLeverage");
-      const serverUrl = cfg2.get<string>("serverUrl") ?? "http://localhost:3000";
-      const token = cfg2.get<string>("token") ?? "";
-      if (!token || buffered.length === 0) return;
-
-      snapshotFileActivity();
-
-      const events = buffered.splice(0, buffered.length);
-      const result = await flushEvents({
-        serverUrl,
-        token,
-        payload: { sessionId, repoRoot, startedAt, events },
-      });
-      if (!result.ok) {
-        buffered = [...events, ...buffered];
-      }
+      await flushNow({ heartbeat: true });
     }, interval);
   };
 
@@ -869,6 +905,19 @@ export function activate(context: vscode.ExtensionContext) {
 
   context.subscriptions.push(
     vscode.workspace.onDidSaveTextDocument((doc) => {
+      // Update files-modified in a git-free way (best-effort).
+      try {
+        ensureLocalGoal();
+        const cur = localGoals[currentGoalIndex] ?? null;
+        const path = doc.uri?.fsPath ?? null;
+        if (cur && path) {
+          cur.touchedFiles.add(path);
+          cur.filesModified = Math.max(cur.filesModified, cur.touchedFiles.size);
+        }
+      } catch {
+        // ignore
+      }
+
       try {
         const key = doc.uri.toString();
         const next = doc.getText();
@@ -938,7 +987,62 @@ export function activate(context: vscode.ExtensionContext) {
 
   context.subscriptions.push(
     vscode.commands.registerCommand("promptLeverage.openPanel", async () => {
-      await vscode.commands.executeCommand("workbench.view.extension.promptLeverage");
+      // Focus the left-side Prompt Leverage view container.
+      try {
+        await vscode.commands.executeCommand("workbench.view.extension.promptLeverage");
+
+        // Ensure the sidebar is focused and the actual view is revealed
+        // (the container can open "blank" if the view was hidden).
+        try {
+          await vscode.commands.executeCommand("workbench.action.focusSideBar");
+        } catch {
+          // ignore
+        }
+
+        const openAttempts: Array<() => Thenable<unknown>> = [
+          // VS Code built-in command (takes view id)
+          () => vscode.commands.executeCommand("workbench.action.openView", "promptLeverage.view"),
+          // Some builds expect an object arg
+          () => vscode.commands.executeCommand("workbench.action.openView", { viewId: "promptLeverage.view" }),
+          // Fallback (works if the focus command exists)
+          () => vscode.commands.executeCommand("promptLeverage.view.focus"),
+        ];
+        for (const fn of openAttempts) {
+          try {
+            await fn();
+            break;
+          } catch {
+            // keep trying
+          }
+        }
+
+        // Poke the webview so it renders immediately if already resolved.
+        if (latestState) provider.postState(latestState);
+        provider.postData(buildPanelData());
+      } catch (e) {
+        vscode.window.showErrorMessage(
+          `Prompt Leverage: failed to open panel (${e instanceof Error ? e.message : String(e)})`,
+        );
+      }
+    }),
+  );
+
+  context.subscriptions.push(
+    vscode.commands.registerCommand("promptLeverage.openPanelTab", async () => {
+      if (!panelTab) {
+        panelTab = PromptLeveragePanelTab.create(
+          context,
+          () => latestState,
+          () => buildPanelData(),
+          onIntent,
+          ({ text, uploadFullText }) => void runAskInPanel(text, uploadFullText),
+          () => {
+            panelTab = null;
+          },
+        );
+      } else {
+        panelTab.reveal();
+      }
     }),
   );
 

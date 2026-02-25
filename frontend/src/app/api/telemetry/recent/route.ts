@@ -7,6 +7,19 @@ import { getUserIdByLogin } from "@/lib/freshness";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+function devBypassEnabled() {
+  // Explicit opt-in; intended for local smoke testing.
+  return process.env.DEV_TELEMETRY_BYPASS === "1";
+}
+
+async function getOrCreateDevUserId() {
+  const username = (process.env.DEV_TELEMETRY_BYPASS_LOGIN ?? "dev").slice(0, 39);
+  const existing = await prisma.user.findUnique({ where: { username }, select: { id: true } });
+  if (existing?.id) return existing.id;
+  const created = await prisma.user.create({ data: { username }, select: { id: true } });
+  return created.id;
+}
+
 type EventRow = {
   ts: string;
   type: string;
@@ -17,10 +30,8 @@ type EventRow = {
 export async function GET(req: Request) {
   const session = await getServerSession(authOptions);
   const login = session?.githubLogin ?? null;
-  if (!login) return new Response("Unauthorized", { status: 401 });
-
-  const userId = await getUserIdByLogin(login);
-  if (!userId) return new Response("User not found", { status: 404 });
+  const userId = login ? await getUserIdByLogin(login) : devBypassEnabled() ? await getOrCreateDevUserId() : null;
+  if (!userId) return new Response("Unauthorized", { status: 401 });
 
   const url = new URL(req.url);
   const limitRaw = url.searchParams.get("limit");

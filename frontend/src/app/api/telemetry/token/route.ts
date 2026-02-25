@@ -7,6 +7,19 @@ import { getUserIdByLogin } from "@/lib/freshness";
 
 export const runtime = "nodejs";
 
+function devBypassEnabled() {
+  // Explicit opt-in; intended for local smoke testing.
+  return process.env.DEV_TELEMETRY_BYPASS === "1";
+}
+
+async function getOrCreateDevUserId() {
+  const username = (process.env.DEV_TELEMETRY_BYPASS_LOGIN ?? "dev").slice(0, 39);
+  const existing = await prisma.user.findUnique({ where: { username }, select: { id: true } });
+  if (existing?.id) return existing.id;
+  const created = await prisma.user.create({ data: { username }, select: { id: true } });
+  return created.id;
+}
+
 function sha256Hex(input: string) {
   return crypto.createHash("sha256").update(input, "utf8").digest("hex");
 }
@@ -63,10 +76,8 @@ function addDays(d: Date, days: number) {
 export async function POST(req: Request) {
   const session = await getServerSession(authOptions);
   const login = session?.githubLogin ?? null;
-  if (!login) return new Response("Unauthorized", { status: 401 });
-
-  const userId = await getUserIdByLogin(login);
-  if (!userId) return new Response("User not found", { status: 404 });
+  const userId = login ? await getUserIdByLogin(login) : devBypassEnabled() ? await getOrCreateDevUserId() : null;
+  if (!userId) return new Response("Unauthorized", { status: 401 });
 
   const url = new URL(req.url);
   const rotateQuery = url.searchParams.get("rotate");

@@ -13,7 +13,8 @@ export const runtime = "nodejs";
 
 export default async function ExtensionPage() {
   const session = await getServerSession(authOptions);
-  const login = session?.githubLogin ?? null;
+  const devBypass = process.env.DEV_TELEMETRY_BYPASS === "1";
+  const login = session?.githubLogin ?? (devBypass ? (process.env.DEV_TELEMETRY_BYPASS_LOGIN ?? "dev") : null);
   const latest = login ? await readLatestSnapshot(login) : null;
   const syncLabel = latest?.dataFreshness ? `synced ${timeAgo(latest.dataFreshness)}` : latest ? "synced" : undefined;
 

@@ -6,7 +6,7 @@
       "type": "extensionHost",
       "request": "launch",
       "runtimeExecutable": "${execPath}",
-      "args": ["--extensionDevelopmentPath=${workspaceFolder}/extension"],
+      "args": ["--extensionDevelopmentPath=${workspaceFolder}/extension", "${workspaceFolder}"],
       "outFiles": ["${workspaceFolder}/extension/out/**/*.js"],
       "preLaunchTask": "extension: compile"
     }
