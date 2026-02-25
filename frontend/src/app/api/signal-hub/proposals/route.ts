@@ -61,8 +61,8 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   const session = await getServerSession(authOptions);
-  const login = session?.githubLogin ?? null;
-  if (!login) return new Response("Unauthorized", { status: 401 });
+  if (!session?.githubLogin) return new Response("Unauthorized", { status: 401 });
+  const login = session.githubLogin;
 
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   const name = isNonEmptyString(body.name) ? body.name.trim().slice(0, 120) : "";
@@ -76,10 +76,32 @@ export async function POST(req: Request) {
   if (!description) return new Response("Missing description", { status: 400 });
   if (!problemStatement) return new Response("Missing problemStatement", { status: 400 });
 
-  const user = await prisma.user.findFirst({
+  let user = await prisma.user.findFirst({
     where: { username: { equals: login, mode: "insensitive" } },
     select: { id: true, username: true },
   });
+
+  // If the DB was reset but the session cookie remains, the user row can be missing.
+  // Auto-create a placeholder user so marketplace submissions still work.
+  if (!user) {
+    try {
+      user = await prisma.user.create({
+        data: {
+          username: login,
+          name: session.user?.name ?? null,
+          email: session.user?.email ?? null,
+          avatarUrl: session.user?.image ?? null,
+        },
+        select: { id: true, username: true },
+      });
+    } catch {
+      // Possible race / unique constraint — re-read.
+      user = await prisma.user.findFirst({
+        where: { username: { equals: login, mode: "insensitive" } },
+        select: { id: true, username: true },
+      });
+    }
+  }
 
   if (!user) return new Response("User not found", { status: 404 });
 

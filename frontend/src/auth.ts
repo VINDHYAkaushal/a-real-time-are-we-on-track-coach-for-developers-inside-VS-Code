@@ -65,7 +65,21 @@ export const authOptions: NextAuthOptions = {
               },
             });
           } catch (e) {
-            console.error("[auth] failed to upsert user:", e);
+            // If a placeholder user exists with the same username (e.g. DB reset while cookie persists),
+            // claiming it avoids unique(username) conflicts on create.
+            try {
+              await prisma.user.update({
+                where: { username },
+                data: {
+                  githubId,
+                  name: (p.name ?? user.name ?? null) ?? null,
+                  email: user.email ?? null,
+                  avatarUrl: (p.avatar_url ?? user.image ?? null) ?? null,
+                },
+              });
+            } catch (e2) {
+              console.error("[auth] failed to upsert user:", e, e2);
+            }
           }
         }
       }
