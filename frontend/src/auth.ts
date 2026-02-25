@@ -1,7 +1,6 @@
 import type { NextAuthOptions } from "next-auth";
 import GitHub from "next-auth/providers/github";
 import { prisma } from "@/lib/db";
-import { adminAllowlistFromEnv } from "@/lib/admin";
 
 const useSecureCookies = process.env.NODE_ENV === "production";
 
@@ -48,7 +47,6 @@ export const authOptions: NextAuthOptions = {
         const githubId = typeof p.id === "number" ? String(p.id) : null;
         const username = (p.login ?? "").trim();
         if (githubId && username) {
-          const isAllowlistedAdmin = adminAllowlistFromEnv().has(username.toLowerCase());
           try {
             await prisma.user.upsert({
               where: { githubId },
@@ -57,7 +55,6 @@ export const authOptions: NextAuthOptions = {
                 name: (p.name ?? user.name ?? null) ?? null,
                 email: user.email ?? null,
                 avatarUrl: (p.avatar_url ?? user.image ?? null) ?? null,
-                ...(isAllowlistedAdmin ? { role: "ADMIN" } : {}),
               },
               create: {
                 githubId,
@@ -65,7 +62,6 @@ export const authOptions: NextAuthOptions = {
                 name: (p.name ?? user.name ?? null) ?? null,
                 email: user.email ?? null,
                 avatarUrl: (p.avatar_url ?? user.image ?? null) ?? null,
-                ...(isAllowlistedAdmin ? { role: "ADMIN" } : {}),
               },
             });
           } catch (e) {
@@ -79,7 +75,6 @@ export const authOptions: NextAuthOptions = {
                   name: (p.name ?? user.name ?? null) ?? null,
                   email: user.email ?? null,
                   avatarUrl: (p.avatar_url ?? user.image ?? null) ?? null,
-                  ...(isAllowlistedAdmin ? { role: "ADMIN" } : {}),
                 },
               });
             } catch (e2) {

@@ -2,7 +2,6 @@ import { getServerSession } from "next-auth/next";
 
 import { authOptions } from "@/auth";
 import { prisma } from "@/lib/db";
-import { requireNotBanned } from "@/lib/admin";
 
 export const runtime = "nodejs";
 
@@ -35,35 +34,10 @@ export async function GET(req: Request) {
   const takeRaw = url.searchParams.get("take");
   const take = Math.max(1, Math.min(200, Number(takeRaw ?? "50") || 50));
 
-  const session = await getServerSession(authOptions);
-  const login = session?.githubLogin ?? null;
-  const viewer = login
-    ? await prisma.user.findFirst({
-        where: { username: { equals: login, mode: "insensitive" } },
-        select: { id: true },
-      })
-    : null;
-
-  const select = {
-    id: true,
-    name: true,
-    category: true,
-    status: true,
-    description: true,
-    problemStatement: true,
-    version: true,
-    researchBacked: true,
-    createdAt: true,
-    updatedAt: true,
-    author: { select: { username: true } },
-    ...(viewer?.id ? { upvotes: { where: { userId: viewer.id }, select: { id: true } } } : {}),
-    _count: { select: { upvotes: true, comments: true } },
-  } as const;
-
   const rows = await prisma.signalProposal.findMany({
     orderBy: { updatedAt: "desc" },
     take,
-    select,
+    include: { author: { select: { username: true } } },
   });
 
   const proposals = rows.map((p) => ({
@@ -72,9 +46,8 @@ export async function GET(req: Request) {
     category: p.category,
     status: apiStatusToUi(p.status === "UnderReview" ? "Under Review" : p.status),
     author: p.author.username,
-    upvotes: p._count.upvotes,
-    comments: p._count.comments,
-    viewerHasUpvoted: Array.isArray((p as any).upvotes) ? (p as any).upvotes.length > 0 : false,
+    upvotes: 0,
+    comments: 0,
     description: p.description,
     problemStatement: p.problemStatement,
     version: p.version,
@@ -88,9 +61,8 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   const session = await getServerSession(authOptions);
-  const viewer = await requireNotBanned(session);
-  if (!viewer.ok) return new Response(viewer.message, { status: viewer.status });
-  const login = viewer.login;
+  if (!session?.githubLogin) return new Response("Unauthorized", { status: 401 });
+  const login = session.githubLogin;
 
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   const name = isNonEmptyString(body.name) ? body.name.trim().slice(0, 120) : "";
@@ -104,14 +76,41 @@ export async function POST(req: Request) {
   if (!description) return new Response("Missing description", { status: 400 });
   if (!problemStatement) return new Response("Missing problemStatement", { status: 400 });
 
-  const userId = viewer.userId;
+  let user = await prisma.user.findFirst({
+    where: { username: { equals: login, mode: "insensitive" } },
+    select: { id: true, username: true },
+  });
+
+  // If the DB was reset but the session cookie remains, the user row can be missing.
+  // Auto-create a placeholder user so marketplace submissions still work.
+  if (!user) {
+    try {
+      user = await prisma.user.create({
+        data: {
+          username: login,
+          name: session.user?.name ?? null,
+          email: session.user?.email ?? null,
+          avatarUrl: session.user?.image ?? null,
+        },
+        select: { id: true, username: true },
+      });
+    } catch {
+      // Possible race / unique constraint — re-read.
+      user = await prisma.user.findFirst({
+        where: { username: { equals: login, mode: "insensitive" } },
+        select: { id: true, username: true },
+      });
+    }
+  }
+
+  if (!user) return new Response("User not found", { status: 404 });
 
   const created = await prisma.signalProposal.create({
     data: {
       name,
       category,
       status: "Draft",
-      authorId: userId,
+      authorId: user.id,
       description,
       problemStatement,
       version: "v0.1",
@@ -131,7 +130,6 @@ export async function POST(req: Request) {
         author: created.author.username,
         upvotes: 0,
         comments: 0,
-        viewerHasUpvoted: false,
         description: created.description,
         problemStatement: created.problemStatement,
         version: created.version,

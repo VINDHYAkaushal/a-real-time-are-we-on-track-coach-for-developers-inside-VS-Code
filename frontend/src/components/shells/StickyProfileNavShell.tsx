@@ -6,16 +6,6 @@ import { SignOutButton } from "@/components/SignOutButton";
 
 type Crumb = { label: string; href?: string };
 
-function isAllowlistedAdmin(username?: string) {
-  if (!username) return false;
-  const raw = process.env.ADMIN_GITHUB_LOGINS ?? "";
-  const allow = raw
-    .split(/[,\s]+/g)
-    .map((s) => s.trim().toLowerCase())
-    .filter(Boolean);
-  return allow.includes(username.trim().toLowerCase());
-}
-
 export function StickyProfileNavShell({
   crumbs,
   username,
@@ -35,7 +25,6 @@ export function StickyProfileNavShell({
   right?: ReactNode;
   children: ReactNode;
 }) {
-  const showAdmin = isAllowlistedAdmin(username);
   return (
     <div className="dark relative min-h-screen overflow-hidden bg-background text-foreground font-mono selection:bg-primary/20">
       {/* Scanline overlay */}
@@ -95,14 +84,6 @@ export function StickyProfileNavShell({
             >
               marketplace
             </Link>
-            {showAdmin ? (
-              <Link
-                href="/admin"
-                className="rounded border border-border/50 bg-card/40 px-3 py-1.5 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
-              >
-                admin
-              </Link>
-            ) : null}
             <Link
               href="/docs"
               className="rounded border border-border/50 bg-card/40 px-3 py-1.5 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
@@ -124,14 +105,6 @@ export function StickyProfileNavShell({
               </Link>
             ) : null}
             {isOwner ? <SignOutButton /> : null}
-            {showAdmin ? (
-              <Link
-                href="/admin"
-                className="rounded border border-border/50 bg-card/40 px-3 py-1.5 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary md:hidden"
-              >
-                admin
-              </Link>
-            ) : null}
             <Link
               href="/docs"
               className="rounded border border-border/50 bg-card/40 px-3 py-1.5 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary md:hidden"

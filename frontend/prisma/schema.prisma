@@ -7,11 +7,6 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-enum UserRole {
-  USER
-  ADMIN
-}
-
 model User {
   id        String   @id @default(uuid()) @db.Uuid
   githubId  String?  @unique @map("github_id")
@@ -19,14 +14,7 @@ model User {
   name      String?
   email     String?
   avatarUrl String?  @map("avatar_url")
-  role      UserRole @default(USER)
-  bannedAt  DateTime? @map("banned_at")
-  banReason String?  @map("ban_reason")
-  bannedById String? @db.Uuid @map("banned_by_id")
   createdAt DateTime @default(now()) @map("created_at")
-
-  bannedBy   User?  @relation("UserBans", fields: [bannedById], references: [id])
-  bansGiven  User[] @relation("UserBans")
 
   profile        Profile?
   githubData     GitHubData?
@@ -35,11 +23,6 @@ model User {
   intentSessions IntentSession[]
   intentEvents   IntentEvent[]
   signalProposals SignalProposal[]
-  signalProposalUpvotes SignalProposalUpvote[]
-  signalProposalComments SignalProposalComment[]
-
-  adminActions        AdminAction[] @relation("AdminActionActor")
-  adminActionsTarget  AdminAction[] @relation("AdminActionTargetUser")
 
   @@map("users")
 }
@@ -75,63 +58,10 @@ model SignalProposal {
   updatedAt        DateTime      @updatedAt @map("updated_at")
 
   author User @relation(fields: [authorId], references: [id], onDelete: Cascade)
-  upvotes SignalProposalUpvote[]
-  comments SignalProposalComment[]
-  adminActions AdminAction[] @relation("AdminActionProposal")
 
   @@index([status, updatedAt(sort: Desc)])
   @@index([category, updatedAt(sort: Desc)])
   @@map("signal_proposals")
-}
-
-model SignalProposalUpvote {
-  id         String   @id @default(uuid()) @db.Uuid
-  proposalId String   @db.Uuid @map("proposal_id")
-  userId     String   @db.Uuid @map("user_id")
-  createdAt  DateTime @default(now()) @map("created_at")
-
-  proposal SignalProposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
-  user     User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@unique([proposalId, userId])
-  @@index([proposalId, createdAt(sort: Desc)])
-  @@map("signal_proposal_upvotes")
-}
-
-model SignalProposalComment {
-  id         String   @id @default(uuid()) @db.Uuid
-  proposalId String   @db.Uuid @map("proposal_id")
-  userId     String   @db.Uuid @map("user_id")
-  body       String
-  createdAt  DateTime @default(now()) @map("created_at")
-
-  proposal SignalProposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
-  user     User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  adminActions AdminAction[] @relation("AdminActionComment")
-
-  @@index([proposalId, createdAt(sort: Desc)])
-  @@map("signal_proposal_comments")
-}
-
-model AdminAction {
-  id              String   @id @default(uuid()) @db.Uuid
-  actorId         String   @db.Uuid @map("actor_id")
-  action          String
-  targetUserId    String?  @db.Uuid @map("target_user_id")
-  targetProposalId String? @db.Uuid @map("target_proposal_id")
-  targetCommentId String?  @db.Uuid @map("target_comment_id")
-  reason          String?
-  meta            Json?
-  createdAt       DateTime @default(now()) @map("created_at")
-
-  actor      User  @relation("AdminActionActor", fields: [actorId], references: [id], onDelete: Cascade)
-  targetUser User? @relation("AdminActionTargetUser", fields: [targetUserId], references: [id], onDelete: SetNull)
-  proposal   SignalProposal? @relation("AdminActionProposal", fields: [targetProposalId], references: [id], onDelete: SetNull)
-  comment    SignalProposalComment? @relation("AdminActionComment", fields: [targetCommentId], references: [id], onDelete: SetNull)
-
-  @@index([action, createdAt(sort: Desc)])
-  @@index([targetUserId, createdAt(sort: Desc)])
-  @@map("admin_actions")
 }
 
 model Profile {

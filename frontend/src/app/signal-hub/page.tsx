@@ -14,33 +14,10 @@ export default async function SignalHubPage() {
   const latest = username ? await readLatestSnapshot(username) : null;
   const syncLabel = latest?.dataFreshness ? `synced ${timeAgo(latest.dataFreshness)}` : latest ? "synced" : undefined;
 
-  const viewer = username
-    ? await prisma.user.findFirst({
-        where: { username: { equals: username, mode: "insensitive" } },
-        select: { id: true },
-      })
-    : null;
-
-  const select = {
-    id: true,
-    name: true,
-    category: true,
-    status: true,
-    description: true,
-    problemStatement: true,
-    version: true,
-    researchBacked: true,
-    createdAt: true,
-    updatedAt: true,
-    author: { select: { username: true } },
-    ...(viewer?.id ? { upvotes: { where: { userId: viewer.id }, select: { id: true } } } : {}),
-    _count: { select: { upvotes: true, comments: true } },
-  } as const;
-
   const rows = await prisma.signalProposal.findMany({
     orderBy: { updatedAt: "desc" },
     take: 100,
-    select,
+    include: { author: { select: { username: true } } },
   });
 
   const proposals: SignalProposal[] = rows.map((p) => ({
@@ -49,9 +26,8 @@ export default async function SignalHubPage() {
     category: p.category as any,
     status: (p.status === "UnderReview" ? "Under Review" : p.status) as any,
     author: p.author.username,
-    upvotes: p._count.upvotes,
-    comments: p._count.comments,
-    viewerHasUpvoted: Array.isArray((p as any).upvotes) ? (p as any).upvotes.length > 0 : false,
+    upvotes: 0,
+    comments: 0,
     description: p.description,
     problemStatement: p.problemStatement,
     version: p.version,

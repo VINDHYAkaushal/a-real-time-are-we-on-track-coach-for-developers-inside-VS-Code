@@ -2,7 +2,6 @@ import { getServerSession } from "next-auth/next";
 
 import { authOptions } from "@/auth";
 import { prisma } from "@/lib/db";
-import { requireNotBanned } from "@/lib/admin";
 
 export const runtime = "nodejs";
 
@@ -32,34 +31,9 @@ function statusToUi(status: string): string {
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
 
-  const session = await getServerSession(authOptions);
-  const login = session?.githubLogin ?? null;
-  const viewer = login
-    ? await prisma.user.findFirst({
-        where: { username: { equals: login, mode: "insensitive" } },
-        select: { id: true },
-      })
-    : null;
-
-  const select = {
-    id: true,
-    name: true,
-    category: true,
-    status: true,
-    description: true,
-    problemStatement: true,
-    version: true,
-    researchBacked: true,
-    createdAt: true,
-    updatedAt: true,
-    author: { select: { username: true } },
-    ...(viewer?.id ? { upvotes: { where: { userId: viewer.id }, select: { id: true } } } : {}),
-    _count: { select: { upvotes: true, comments: true } },
-  } as const;
-
   const row = await prisma.signalProposal.findUnique({
     where: { id },
-    select,
+    include: { author: { select: { username: true } } },
   });
 
   if (!row) return new Response("Not found", { status: 404 });
@@ -73,9 +47,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
         category: row.category,
         status: statusToUi(row.status),
         author: row.author.username,
-        upvotes: row._count.upvotes,
-        comments: row._count.comments,
-        viewerHasUpvoted: Array.isArray((row as any).upvotes) ? (row as any).upvotes.length > 0 : false,
+        upvotes: 0,
+        comments: 0,
         description: row.description,
         problemStatement: row.problemStatement,
         version: row.version,
@@ -90,9 +63,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await getServerSession(authOptions);
-  const viewer = await requireNotBanned(session);
-  if (!viewer.ok) return new Response(viewer.message, { status: viewer.status });
-  const login = viewer.login;
+  const login = session?.githubLogin ?? null;
+  if (!login) return new Response("Unauthorized", { status: 401 });
 
   const { id } = await params;
 
@@ -126,21 +98,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       ...(problemStatement !== null ? { problemStatement } : {}),
       ...(researchBacked !== null ? { researchBacked } : {}),
     },
-    select: {
-      id: true,
-      name: true,
-      category: true,
-      status: true,
-      description: true,
-      problemStatement: true,
-      version: true,
-      researchBacked: true,
-      createdAt: true,
-      updatedAt: true,
-      author: { select: { username: true } },
-      upvotes: { where: { userId: user.id }, select: { id: true } },
-      _count: { select: { upvotes: true, comments: true } },
-    },
+    include: { author: { select: { username: true } } },
   });
 
   return Response.json({
@@ -151,9 +109,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       category: updated.category,
       status: statusToUi(updated.status),
       author: updated.author.username,
-      upvotes: updated._count.upvotes,
-      comments: updated._count.comments,
-      viewerHasUpvoted: (updated as any).upvotes.length > 0,
+      upvotes: 0,
+      comments: 0,
       description: updated.description,
       problemStatement: updated.problemStatement,
       version: updated.version,
