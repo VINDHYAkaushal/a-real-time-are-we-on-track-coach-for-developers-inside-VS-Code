@@ -6,8 +6,7 @@ import { renderPromptLeverageHtml } from "./panelView";
 type PromptLeverageWebviewMsg =
   | { type: "ready" }
   | { type: "setIntent"; scope: "global" | "local"; text: string }
-  | { type: "ask"; text: string; uploadFullText: boolean }
-  | { type: "toggleHistory" }
+  | { type: "checkpoint" }
   | { type: "insert"; text: string }
   | { type: "ignore" }
   | { type: "collapse" };
@@ -19,7 +18,6 @@ export class PromptLeveragePanelTab {
     private readonly getLatestState: () => OptimizerState | null,
     private readonly getPanelData: () => unknown,
     private readonly onIntent: (scope: "global" | "local", text: string) => void,
-    private readonly onAsk: (opts: { text: string; uploadFullText: boolean }) => void,
     private readonly onDispose: () => void,
   ) {
     panel.webview.options = { enableScripts: true };
@@ -44,10 +42,8 @@ export class PromptLeveragePanelTab {
         panel.webview.postMessage({ type: "data", data: this.getPanelData() });
         return;
       }
-      if (type === "ask") {
-        const text = typeof (msg as any).text === "string" ? (msg as any).text : "";
-        const uploadFullText = !!(msg as any).uploadFullText;
-        this.onAsk({ text, uploadFullText });
+      if (type === "checkpoint") {
+        void vscode.commands.executeCommand("promptLeverage.checkpoint");
         return;
       }
       if (type === "insert") {
@@ -73,7 +69,6 @@ export class PromptLeveragePanelTab {
     getLatestState: () => OptimizerState | null,
     getPanelData: () => unknown,
     onIntent: (scope: "global" | "local", text: string) => void,
-    onAsk: (opts: { text: string; uploadFullText: boolean }) => void,
     onDispose: () => void,
   ) {
     const panel = vscode.window.createWebviewPanel(
@@ -82,7 +77,7 @@ export class PromptLeveragePanelTab {
       { viewColumn: vscode.ViewColumn.Beside, preserveFocus: false },
       { retainContextWhenHidden: true, enableFindWidget: true },
     );
-    return new PromptLeveragePanelTab(context, panel, getLatestState, getPanelData, onIntent, onAsk, onDispose);
+    return new PromptLeveragePanelTab(context, panel, getLatestState, getPanelData, onIntent, onDispose);
   }
 
   public reveal() {
@@ -95,14 +90,6 @@ export class PromptLeveragePanelTab {
 
   public postData(data: unknown) {
     void this.panel.webview.postMessage({ type: "data", data });
-  }
-
-  public postAskStatus(value: "idle" | "sending") {
-    void this.panel.webview.postMessage({ type: "ask_status", value });
-  }
-
-  public postAskAppend(msg: { role: "assistant" | "system"; text: string; meta?: string }) {
-    void this.panel.webview.postMessage({ type: "ask_append", ...msg });
   }
 }
 

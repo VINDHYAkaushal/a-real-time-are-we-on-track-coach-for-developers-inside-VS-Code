@@ -18,7 +18,26 @@ import {
 
 type ViewType = "session" | "repo" | "day" | "task";
 
-export function SavingsBreakdown() {
+type DashboardResponse = {
+  ok: true;
+  series: Array<{
+    day: string;
+    tokens_current: number | null;
+    tokens_baseline: number | null;
+    retries_current: number | null;
+    retries_baseline: number | null;
+  }>;
+  cumulative: Array<{ day: string; saved_tokens: number | null }>;
+  sessions: Array<{
+    id: string;
+    tokens_actual: number | null;
+    tokens_baseline: number | null;
+    retries: number;
+    retries_baseline: number | null;
+  }>;
+};
+
+export function SavingsBreakdown(props: { dash: DashboardResponse | null; error: string | null }) {
   const [view, setView] = useState<ViewType>("session");
 
   const views = [
@@ -28,36 +47,23 @@ export function SavingsBreakdown() {
     { value: "task" as const, label: "By Task Type" },
   ];
 
-  // Mock data - baseline vs optimized
-  const sessionData = [
-    { name: "S1", baseline: 12500, optimized: 8300 },
-    { name: "S2", baseline: 15200, optimized: 10100 },
-    { name: "S3", baseline: 9800, optimized: 7200 },
-    { name: "S4", baseline: 18500, optimized: 11800 },
-    { name: "S5", baseline: 14100, optimized: 9500 },
-    { name: "S6", baseline: 11200, optimized: 8100 },
-    { name: "S7", baseline: 13800, optimized: 9200 },
-  ];
+  const dash = props.dash;
+  const sessionData = (dash?.sessions ?? []).slice(0, 7).map((s, idx) => ({
+    name: `S${idx + 1}`,
+    baseline: s.tokens_baseline,
+    optimized: s.tokens_actual,
+  }));
 
-  const retryData = [
-    { name: "Mon", baseline: 4.2, optimized: 2.1 },
-    { name: "Tue", baseline: 3.8, optimized: 1.9 },
-    { name: "Wed", baseline: 5.1, optimized: 2.4 },
-    { name: "Thu", baseline: 4.5, optimized: 2.0 },
-    { name: "Fri", baseline: 3.9, optimized: 1.7 },
-    { name: "Sat", baseline: 2.8, optimized: 1.3 },
-    { name: "Sun", baseline: 3.2, optimized: 1.5 },
-  ];
+  const retryData = (dash?.series ?? []).map((p) => ({
+    name: p.day.slice(5), // MM-DD
+    baseline: p.retries_baseline,
+    optimized: p.retries_current,
+  }));
 
-  const cumulativeData = [
-    { day: "Day 1", saved: 0 },
-    { day: "Day 2", saved: 4.2 },
-    { day: "Day 3", saved: 9.8 },
-    { day: "Day 4", saved: 16.5 },
-    { day: "Day 5", saved: 24.1 },
-    { day: "Day 6", saved: 33.7 },
-    { day: "Day 7", saved: 47.3 },
-  ];
+  const cumulativeData = (dash?.cumulative ?? []).map((p) => ({
+    day: p.day.slice(5),
+    saved: p.saved_tokens,
+  }));
 
   const CustomTooltip = (tp: any) => {
     const { active, payload, label } = tp ?? {};
@@ -103,6 +109,12 @@ export function SavingsBreakdown() {
         </div>
       </div>
 
+      {props.error ? (
+        <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-3 font-mono text-xs text-red-200">
+          {props.error}
+        </div>
+      ) : null}
+
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Tokens Per Task */}
         <div className="bg-[#111] border border-[#222] rounded-xl p-6">
@@ -110,17 +122,23 @@ export function SavingsBreakdown() {
             <h4 className="text-sm font-mono uppercase tracking-wider text-[#888] mb-1">Tokens Per Resolved Task</h4>
             <p className="text-xs text-[#666] font-mono">Line graph • Over time</p>
           </div>
-          <ResponsiveContainer width="100%" height={250}>
-            <LineChart data={sessionData}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#222" />
-              <XAxis dataKey="name" stroke="#666" style={{ fontSize: "12px", fontFamily: "monospace" }} />
-              <YAxis stroke="#666" style={{ fontSize: "12px", fontFamily: "monospace" }} />
-              <Tooltip content={<CustomTooltip />} />
-              <Legend wrapperStyle={{ fontSize: "12px", fontFamily: "monospace" }} />
-              <Line type="monotone" dataKey="baseline" stroke="#ef4444" strokeWidth={2} dot={{ r: 4 }} />
-              <Line type="monotone" dataKey="optimized" stroke="#10b981" strokeWidth={2} dot={{ r: 4 }} />
-            </LineChart>
-          </ResponsiveContainer>
+          {sessionData.length >= 2 && sessionData.some((r) => typeof r.optimized === "number") ? (
+            <ResponsiveContainer width="100%" height={250}>
+              <LineChart data={sessionData}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#222" />
+                <XAxis dataKey="name" stroke="#666" style={{ fontSize: "12px", fontFamily: "monospace" }} />
+                <YAxis stroke="#666" style={{ fontSize: "12px", fontFamily: "monospace" }} />
+                <Tooltip content={<CustomTooltip />} />
+                <Legend wrapperStyle={{ fontSize: "12px", fontFamily: "monospace" }} />
+                <Line type="monotone" dataKey="baseline" stroke="#ef4444" strokeWidth={2} dot={{ r: 4 }} connectNulls={false} />
+                <Line type="monotone" dataKey="optimized" stroke="#10b981" strokeWidth={2} dot={{ r: 4 }} connectNulls={false} />
+              </LineChart>
+            </ResponsiveContainer>
+          ) : (
+            <div className="text-sm text-[#888] font-mono">
+              Not enough token usage data yet. Run a few Ask prompts to populate `ASK_RESPONSE.total_tokens`.
+            </div>
+          )}
         </div>
 
         {/* Avg Retries Per Session */}
@@ -129,17 +147,21 @@ export function SavingsBreakdown() {
             <h4 className="text-sm font-mono uppercase tracking-wider text-[#888] mb-1">Avg Retries Per Session</h4>
             <p className="text-xs text-[#666] font-mono">Bar chart • Before vs after intervention</p>
           </div>
-          <ResponsiveContainer width="100%" height={250}>
-            <BarChart data={retryData}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#222" />
-              <XAxis dataKey="name" stroke="#666" style={{ fontSize: "12px", fontFamily: "monospace" }} />
-              <YAxis stroke="#666" style={{ fontSize: "12px", fontFamily: "monospace" }} />
-              <Tooltip content={<CustomTooltip />} />
-              <Legend wrapperStyle={{ fontSize: "12px", fontFamily: "monospace" }} />
-              <Bar dataKey="baseline" fill="#ef4444" />
-              <Bar dataKey="optimized" fill="#10b981" />
-            </BarChart>
-          </ResponsiveContainer>
+          {retryData.length >= 2 ? (
+            <ResponsiveContainer width="100%" height={250}>
+              <BarChart data={retryData}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#222" />
+                <XAxis dataKey="name" stroke="#666" style={{ fontSize: "12px", fontFamily: "monospace" }} />
+                <YAxis stroke="#666" style={{ fontSize: "12px", fontFamily: "monospace" }} />
+                <Tooltip content={<CustomTooltip />} />
+                <Legend wrapperStyle={{ fontSize: "12px", fontFamily: "monospace" }} />
+                <Bar dataKey="baseline" fill="#ef4444" />
+                <Bar dataKey="optimized" fill="#10b981" />
+              </BarChart>
+            </ResponsiveContainer>
+          ) : (
+            <div className="text-sm text-[#888] font-mono">Not enough sessions in this window yet.</div>
+          )}
         </div>
 
         {/* Cumulative Tokens Saved */}
@@ -148,21 +170,27 @@ export function SavingsBreakdown() {
             <h4 className="text-sm font-mono uppercase tracking-wider text-[#888] mb-1">Cumulative Tokens Saved</h4>
             <p className="text-xs text-[#666] font-mono">Area graph • Running total of savings</p>
           </div>
-          <ResponsiveContainer width="100%" height={250}>
-            <AreaChart data={cumulativeData}>
-              <defs>
-                <linearGradient id="colorSaved" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#10b981" stopOpacity={0.3} />
-                  <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="#222" />
-              <XAxis dataKey="day" stroke="#666" style={{ fontSize: "12px", fontFamily: "monospace" }} />
-              <YAxis stroke="#666" style={{ fontSize: "12px", fontFamily: "monospace" }} />
-              <Tooltip content={<CustomTooltip />} />
-              <Area type="monotone" dataKey="saved" stroke="#10b981" strokeWidth={2} fillOpacity={1} fill="url(#colorSaved)" />
-            </AreaChart>
-          </ResponsiveContainer>
+          {cumulativeData.length >= 2 && cumulativeData.some((r) => typeof r.saved === "number") ? (
+            <ResponsiveContainer width="100%" height={250}>
+              <AreaChart data={cumulativeData}>
+                <defs>
+                  <linearGradient id="colorSaved" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#10b981" stopOpacity={0.3} />
+                    <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="#222" />
+                <XAxis dataKey="day" stroke="#666" style={{ fontSize: "12px", fontFamily: "monospace" }} />
+                <YAxis stroke="#666" style={{ fontSize: "12px", fontFamily: "monospace" }} />
+                <Tooltip content={<CustomTooltip />} />
+                <Area type="monotone" dataKey="saved" stroke="#10b981" strokeWidth={2} fillOpacity={1} fill="url(#colorSaved)" connectNulls={false} />
+              </AreaChart>
+            </ResponsiveContainer>
+          ) : (
+            <div className="text-sm text-[#888] font-mono">
+              Savings will appear once both baseline + current token usage exist for the selected window.
+            </div>
+          )}
         </div>
       </div>
 

@@ -1,0 +1,83 @@
+:root {
+  --bg: #0b0b0f;
+  --panel: rgba(255, 255, 255, 0.06);
+  --border: rgba(255, 255, 255, 0.12);
+  --text: rgba(255, 255, 255, 0.92);
+  --muted: rgba(255, 255, 255, 0.55);
+  --accent: #10b981;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(800px 600px at 30% 20%, rgba(16,185,129,0.18), transparent 55%), var(--bg);
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.app {
+  width: min(420px, 92vw);
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: rgba(0,0,0,0.35);
+  backdrop-filter: blur(12px);
+}
+
+.display {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 14px 14px 10px 14px;
+  background: var(--panel);
+}
+
+.expression {
+  min-height: 18px;
+  font-size: 12px;
+  color: var(--muted);
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.value {
+  margin-top: 6px;
+  font-size: 34px;
+  line-height: 1.1;
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pad {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+
+.k {
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: rgba(255,255,255,0.06);
+  color: var(--text);
+  padding: 14px 10px;
+  font-size: 16px;
+  cursor: pointer;
+  user-select: none;
+  transition: transform 90ms ease, border-color 160ms ease, background 160ms ease;
+}
+.k:hover { border-color: rgba(16,185,129,0.45); background: rgba(16,185,129,0.10); }
+.k:active { transform: translateY(1px); }
+.k:focus-visible { outline: 2px solid rgba(16,185,129,0.8); outline-offset: 2px; }
+
+.k-op { background: rgba(16,185,129,0.10); }
+.k-fn { color: var(--muted); }
+.k-eq { background: rgba(16,185,129,0.26); border-color: rgba(16,185,129,0.55); }
+.k-wide { grid-column: span 2; }
+

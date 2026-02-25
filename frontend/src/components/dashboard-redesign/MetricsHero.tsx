@@ -4,6 +4,24 @@ import { DollarSign, RotateCcw, Clock, Flame } from "lucide-react";
 
 import { Sparkline } from "./Sparkline";
 
+type DashboardResponse = {
+  ok: true;
+  summary: {
+    tokens_total: { current: number | null; baseline: number | null };
+    cost_usd: { current: number | null; baseline: number | null; usd_per_1k_tokens: number | null };
+    retries_avg: { current: number | null; baseline: number | null };
+    thrash_events: { current: number; baseline: number };
+    time_to_converge_sec_avg: { current: number | null; baseline: number | null };
+  };
+  series: Array<{
+    day: string;
+    tokens_current: number | null;
+    tokens_baseline: number | null;
+    retries_current: number | null;
+    retries_baseline: number | null;
+  }>;
+};
+
 function MetricCard(props: {
   icon: React.ReactNode;
   label: string;
@@ -40,40 +58,88 @@ function MetricCard(props: {
   );
 }
 
-export function MetricsHero(props: { timeRange: string }) {
-  // Mock data - in production, this would come from actual measurements
+function fmtUsd(n: number | null) {
+  return typeof n === "number" && Number.isFinite(n) ? `$${n.toFixed(2)}` : "—";
+}
+
+function pctChange(cur: number | null, base: number | null) {
+  if (typeof cur !== "number" || typeof base !== "number" || !Number.isFinite(cur) || !Number.isFinite(base) || base === 0) return null;
+  return ((cur - base) / base) * 100;
+}
+
+function sparkFrom(series: Array<number | null>) {
+  if (!series.length) return [];
+  if (series.some((v) => typeof v !== "number" || !Number.isFinite(v))) return [];
+  return series as number[];
+}
+
+export function MetricsHero(props: { timeRange: string; dash: DashboardResponse | null; error: string | null }) {
+  const dash = props.dash;
+  const summary = dash?.summary ?? null;
+
+  const retryCur = summary?.retries_avg.current ?? null;
+  const retryBase = summary?.retries_avg.baseline ?? null;
+  const retryDeltaPct = pctChange(retryCur, retryBase);
+
+  const ttcCur = summary?.time_to_converge_sec_avg.current ?? null;
+  const ttcBase = summary?.time_to_converge_sec_avg.baseline ?? null;
+  const ttcDeltaPct = pctChange(ttcCur, ttcBase);
+
+  const thrashCur = summary ? summary.thrash_events.current : null;
+  const thrashBase = summary ? summary.thrash_events.baseline : null;
+  const thrashDeltaPct = pctChange(thrashCur, thrashBase);
+
+  const costCur = summary?.cost_usd.current ?? null;
+  const costBase = summary?.cost_usd.baseline ?? null;
+  const costDeltaPct = pctChange(costCur, costBase);
+
+  const tokensSpark = sparkFrom(dash?.series?.map((p) => p.tokens_current) ?? []);
+  const retriesSpark = sparkFrom(dash?.series?.map((p) => p.retries_current) ?? []);
+
   const metrics = [
     {
       icon: <DollarSign className="w-5 h-5" />,
-      label: "$ Saved This Week",
-      value: "$47.32",
-      change: "↓ 23% vs baseline",
-      trend: "down" as const,
-      sparklineData: [120, 110, 95, 88, 82, 75, 68],
+      label: "Cost (this period)",
+      value: fmtUsd(costCur),
+      change:
+        costDeltaPct === null
+          ? "— vs prev period"
+          : `${costDeltaPct <= 0 ? "↓" : "↑"} ${Math.abs(costDeltaPct).toFixed(0)}% vs prev period`,
+      trend: (costDeltaPct ?? 0) <= 0 ? ("down" as const) : ("up" as const),
+      sparklineData: tokensSpark.length ? tokensSpark : [],
     },
     {
       icon: <RotateCcw className="w-5 h-5" />,
-      label: "Retries Reduced",
-      value: "12",
-      change: "↓ 38% vs baseline",
-      trend: "down" as const,
-      sparklineData: [32, 28, 24, 22, 18, 15, 12],
+      label: "Retries (avg / session)",
+      value: retryCur === null ? "—" : retryCur.toFixed(2),
+      change:
+        retryDeltaPct === null
+          ? "— vs prev period"
+          : `${retryDeltaPct <= 0 ? "↓" : "↑"} ${Math.abs(retryDeltaPct).toFixed(0)}% vs prev period`,
+      trend: (retryDeltaPct ?? 0) <= 0 ? ("down" as const) : ("up" as const),
+      sparklineData: retriesSpark.length ? retriesSpark : [],
     },
     {
       icon: <Clock className="w-5 h-5" />,
-      label: "Time-to-Converge",
-      value: "18% ↓",
-      change: "2.4min avg saved",
-      trend: "down" as const,
-      sparklineData: [15.2, 14.8, 14.2, 13.8, 13.1, 12.7, 12.5],
+      label: "Time-to-converge (avg)",
+      value: ttcCur === null ? "—" : `${(ttcCur / 60).toFixed(1)}m`,
+      change:
+        ttcDeltaPct === null
+          ? "— vs prev period"
+          : `${ttcDeltaPct <= 0 ? "↓" : "↑"} ${Math.abs(ttcDeltaPct).toFixed(0)}% vs prev period`,
+      trend: (ttcDeltaPct ?? 0) <= 0 ? ("down" as const) : ("up" as const),
+      sparklineData: [],
     },
     {
       icon: <Flame className="w-5 h-5" />,
-      label: "Thrash Events",
-      value: "8",
-      change: "↓ 42% prevented",
-      trend: "down" as const,
-      sparklineData: [14, 13, 12, 10, 9, 8, 8],
+      label: "Thrash events",
+      value: thrashCur === null ? "—" : String(thrashCur),
+      change:
+        thrashDeltaPct === null
+          ? "— vs prev period"
+          : `${thrashDeltaPct <= 0 ? "↓" : "↑"} ${Math.abs(thrashDeltaPct).toFixed(0)}% vs prev period`,
+      trend: (thrashDeltaPct ?? 0) <= 0 ? ("down" as const) : ("up" as const),
+      sparklineData: [],
     },
   ];
 
@@ -92,6 +158,12 @@ export function MetricsHero(props: { timeRange: string }) {
                 : "All time"}
         </p>
       </div>
+
+      {props.error ? (
+        <div className="mb-4 rounded-xl border border-red-500/20 bg-red-500/10 p-3 font-mono text-xs text-red-200">
+          {props.error}
+        </div>
+      ) : null}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         {metrics.map((metric, index) => (

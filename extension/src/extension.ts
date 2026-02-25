@@ -5,7 +5,6 @@ import { PromptLeverageViewProvider } from "./panelView";
 import type { OptimizerState, SessionMode, TelemetryEvent } from "./types";
 import { flushEvents } from "./telemetryClient";
 import { PromptLeverageHudPanel } from "./hudPanel";
-import { AskPanel } from "./askPanel";
 import { PromptLeveragePanelTab } from "./panelTab";
 
 function nowIso() {
@@ -46,11 +45,13 @@ export function activate(context: vscode.ExtensionContext) {
   let latestState: OptimizerState | null = null;
   let globalIntent: string | null = (context.globalState.get("promptLeverage.globalIntent") as string | undefined) ?? null;
   let localIntent: string | null = (context.globalState.get("promptLeverage.localIntent") as string | undefined) ?? null;
+  // Emit convergence graph points only on explicit checkpoints (stable sampling).
+  let emitOptimizerSnapshot = false;
+  let lastCheckpointSmoothedP: number | null = null;
 
   type LocalGoal = {
     name: string;
     startedAtMs: number;
-    promptCount: number;
     filesModified: number;
     leverageTrend: number[]; // 0..100
     progress: number; // 0..100
@@ -63,7 +64,6 @@ export function activate(context: vscode.ExtensionContext) {
   const newLocalGoal = (name: string): LocalGoal => ({
     name,
     startedAtMs: Date.now(),
-    promptCount: 0,
     filesModified: 0,
     leverageTrend: [],
     progress: 0,
@@ -72,7 +72,6 @@ export function activate(context: vscode.ExtensionContext) {
 
   const isEmptyPlaceholderGoal = (g: LocalGoal) =>
     g.name === "" &&
-    g.promptCount === 0 &&
     g.filesModified === 0 &&
     g.leverageTrend.length === 0 &&
     g.progress === 0 &&
@@ -116,7 +115,6 @@ export function activate(context: vscode.ExtensionContext) {
         name: g.name,
         progress: g.progress,
         timeSpent: fmtMins(Date.now() - g.startedAtMs),
-        promptCount: g.promptCount,
         filesModified: g.filesModified,
         leverageTrend: g.leverageTrend.slice(-14),
       })),
@@ -136,7 +134,6 @@ export function activate(context: vscode.ExtensionContext) {
           const g = localGoals[0]!;
           g.name = localIntent;
           g.startedAtMs = Date.now();
-          g.promptCount = 0;
           g.filesModified = 0;
           g.leverageTrend = [];
           g.progress = 0;
@@ -163,7 +160,6 @@ export function activate(context: vscode.ExtensionContext) {
     () => latestState,
     () => buildPanelData(),
     onIntent,
-    ({ text, uploadFullText }) => void runAskInPanel(text, uploadFullText),
   );
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider(PromptLeverageViewProvider.viewType, provider, {
@@ -211,8 +207,6 @@ export function activate(context: vscode.ExtensionContext) {
   }
 
   let buffered: TelemetryEvent[] = [{ ts: startedAt, type: "SESSION_STARTED", payload: { sessionId, repoRoot } }];
-  let askPanel: AskPanel | null = null;
-  let askMessages: Array<{ role: "user" | "assistant"; content: string }> = [];
   let steps: Step[] = [];
   let iterationSinceAcceptance = 0;
   let lastMode: SessionMode = "OnTrack";
@@ -313,138 +307,10 @@ export function activate(context: vscode.ExtensionContext) {
     const cur = localGoals[currentGoalIndex] ?? null;
     if (!cur) return;
 
-    if (ev.type === "ASK_PROMPT") cur.promptCount += 1;
-
     if (ev.type === "GIT_DIFF_SNAPSHOT") {
       const files = typeof (ev.payload as any)?.files_changed === "number" ? (ev.payload as any).files_changed : null;
       if (typeof files === "number" && Number.isFinite(files)) cur.filesModified = Math.max(cur.filesModified, files);
     }
-  }
-
-  type AskSink = {
-    setStatus: (v: "idle" | "sending") => void;
-    appendAssistant: (text: string, meta?: string) => void;
-    appendSystem: (text: string, meta?: string) => void;
-  };
-
-  const panelSink: AskSink = {
-    setStatus: (v) => {
-      provider.postAskStatus(v);
-      panelTab?.postAskStatus(v);
-    },
-    appendAssistant: (text, meta) => {
-      provider.postAskAppend({ role: "assistant", text, meta });
-      panelTab?.postAskAppend({ role: "assistant", text, meta });
-    },
-    appendSystem: (text, meta) => {
-      provider.postAskAppend({ role: "system", text, meta });
-      panelTab?.postAskAppend({ role: "system", text, meta });
-    },
-  };
-
-  const askPanelSink: AskSink = {
-    setStatus: (v) => askPanel?.post({ type: "status", value: v }),
-    appendAssistant: (text, meta) =>
-      askPanel?.post({ type: "append", role: "assistant", text, meta: meta ?? "" }),
-    appendSystem: (text, meta) => askPanel?.post({ type: "append", role: "system", text, meta: meta ?? "" }),
-  };
-
-  async function runAsk(opts: { text: string; uploadFullText: boolean; sink: AskSink }) {
-    const text = opts.text.trim();
-    if (!text) return;
-
-    const cfg = vscode.workspace.getConfiguration("promptLeverage");
-    const serverUrl = cfg.get<string>("serverUrl") ?? "http://localhost:3000";
-    const token = cfg.get<string>("token") ?? "";
-    if (!token) {
-      opts.sink.appendSystem("Missing token. Run: Prompt Leverage: Set Telemetry Token", "error");
-      return;
-    }
-
-    const askId = newId();
-    const promptHash = sha256Hex(text);
-    const t0 = Date.now();
-
-    push({
-      ts: nowIso(),
-      type: "ASK_PROMPT",
-      payload: {
-        ask_id: askId,
-        prompt_len: text.length,
-        prompt_hash: promptHash,
-        prompt_text: opts.uploadFullText ? text : null,
-        global_intent: globalIntent,
-        local_intent: localIntent,
-      },
-    });
-    void flushNow();
-
-    // Include short history for better continuity.
-    askMessages = [...askMessages, { role: "user" as const, content: text }].slice(-12);
-
-    opts.sink.setStatus("sending");
-    try {
-      const url = new URL("/api/ask", serverUrl);
-      const res = await fetch(url.toString(), {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          messages: askMessages,
-          prompt: text,
-          globalIntent,
-          localIntent,
-        }),
-      });
-      const json = (await res.json().catch(() => null)) as any;
-      if (!res.ok || !json?.ok) {
-        const err = typeof json?.error === "string" ? json.error : `HTTP ${res.status}`;
-        throw new Error(err);
-      }
-
-      const reply = typeof json.reply === "string" ? json.reply : "";
-      const latencyMs = typeof json.latencyMs === "number" ? json.latencyMs : Date.now() - t0;
-      const model = typeof json.model === "string" ? json.model : "";
-      const providerName = typeof json.provider === "string" ? json.provider : "";
-
-      askMessages = [...askMessages, { role: "assistant" as const, content: reply }].slice(-12);
-      opts.sink.appendAssistant(
-        reply || "(empty response)",
-        [providerName, model].filter(Boolean).join(" ") + (latencyMs ? ` · ${Math.round(latencyMs)}ms` : ""),
-      );
-
-      push({
-        ts: nowIso(),
-        type: "ASK_RESPONSE",
-        payload: {
-          ask_id: askId,
-          prompt_hash: promptHash,
-          response_len: reply.length,
-          response_text: opts.uploadFullText ? reply : null,
-          provider: providerName || null,
-          model: model || null,
-          latency_ms: latencyMs,
-        },
-      });
-      void flushNow();
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : "Ask failed";
-      opts.sink.appendSystem(msg, "error");
-      push({
-        ts: nowIso(),
-        type: "ASK_ERROR",
-        payload: { ask_id: askId, prompt_hash: promptHash, error: msg },
-      });
-      void flushNow();
-    } finally {
-      opts.sink.setStatus("idle");
-    }
-  }
-
-  async function runAskInPanel(text: string, uploadFullText: boolean) {
-    await runAsk({ text, uploadFullText, sink: panelSink });
   }
 
   async function flushNow(opts?: { heartbeat?: boolean }) {
@@ -527,9 +393,16 @@ export function activate(context: vscode.ExtensionContext) {
     const deltaIssues = prevIssues === null || curIssues === null ? 0 : prevIssues - curIssues; // positive is good
 
     const progressFromFixes = clamp01(deltaIssues / 5); // ~5 issue-score improvement => full progress v0
-    const stayedCleanBonus =
-      prevIssues !== null && curIssues !== null && prevIssues === 0 && curIssues === 0 && churn > 0 ? 0.08 : 0;
-    const progress = Math.max(progressFromFixes, stayedCleanBonus);
+    const noRegressionBonus = (() => {
+      if (curIssues === null || churn <= 0) return 0;
+      // First checkpoint: treat "no change" as no regression.
+      const prevForCompare = prevIssues ?? curIssues;
+      if (curIssues > prevForCompare) return 0;
+      const churnFactor = clamp01(churn / 200);
+      const base = curIssues === 0 ? 0.06 : 0.02;
+      return base + 0.04 * churnFactor;
+    })();
+    const progress = Math.max(progressFromFixes, noRegressionBonus);
 
     const cost = clamp01(churn / 80); // ~80 chars churn => full cost v0
     const leverage = cost > 0 ? progress / cost : progress > 0 ? 1 : 0;
@@ -605,21 +478,29 @@ export function activate(context: vscode.ExtensionContext) {
     panelTab?.postData(buildPanelData());
     hud?.postState(state);
 
-    // Upload derived state so the website can graph leverage over time.
-    push({
-      ts: nowIso(),
-      type: "OPTIMIZER_STATE_SNAPSHOT",
-      payload: {
-        mode: state.mode,
-        iteration: state.iteration,
-        rollingLeverage: Number(state.rollingLeverage.toFixed(4)),
-        pConverging: Number(state.pConverging.toFixed(4)),
-        similarity: Number(state.similarity.toFixed(4)),
-        churn: Math.round(state.churn),
-        progress: Number(state.progress.toFixed(4)),
-        cost: Number(state.cost.toFixed(4)),
-      },
-    });
+    if (emitOptimizerSnapshot) {
+      // Upload derived state so the website can graph convergence over time.
+      // Smooth lightly across checkpoints to reduce sawtooth.
+      const alpha = 0.35;
+      const p0 = state.pConverging;
+      const p = lastCheckpointSmoothedP === null ? p0 : alpha * p0 + (1 - alpha) * lastCheckpointSmoothedP;
+      lastCheckpointSmoothedP = p;
+      emitOptimizerSnapshot = false;
+      push({
+        ts: nowIso(),
+        type: "OPTIMIZER_STATE_SNAPSHOT",
+        payload: {
+          mode: state.mode,
+          iteration: state.iteration,
+          rollingLeverage: Number(state.rollingLeverage.toFixed(4)),
+          pConverging: Number(p.toFixed(4)),
+          similarity: Number(state.similarity.toFixed(4)),
+          churn: Math.round(state.churn),
+          progress: Number(state.progress.toFixed(4)),
+          cost: Number(state.cost.toFixed(4)),
+        },
+      });
+    }
   }
 
   function snapshotDiagnostics(pushEvent: boolean = true) {
@@ -805,6 +686,8 @@ export function activate(context: vscode.ExtensionContext) {
     if (lastHead && head !== lastHead) {
       iterationSinceAcceptance = 0;
       push({ ts: nowIso(), type: "ACCEPTANCE_EVENT", payload: { kind: "git_commit" } });
+      // A commit is a stable checkpoint for graphing.
+      emitOptimizerSnapshot = true;
       scheduleStep("git_commit", { force: true });
     }
     lastHead = head;
@@ -829,7 +712,8 @@ export function activate(context: vscode.ExtensionContext) {
       reason === "text_changed" ||
       reason === "file_saved" ||
       reason === "task_finished" ||
-      reason === "git_commit";
+      reason === "git_commit" ||
+      reason === "prompt_checkpoint";
 
     if (!urgent && now - lastStepAtMs < MIN_STEP_INTERVAL_MS) {
       const wait = Math.max(0, MIN_STEP_INTERVAL_MS - (now - lastStepAtMs));
@@ -954,6 +838,8 @@ export function activate(context: vscode.ExtensionContext) {
         iterationSinceAcceptance = 0;
         push({ ts: nowIso(), type: "ACCEPTANCE_EVENT", payload: { kind: "tests_green" } });
       }
+      // A command finishing is a stable checkpoint for graphing.
+      emitOptimizerSnapshot = true;
       scheduleStep("task_finished", { force: true });
     }),
   );
@@ -1016,9 +902,26 @@ export function activate(context: vscode.ExtensionContext) {
           }
         }
 
-        // Poke the webview so it renders immediately if already resolved.
-        if (latestState) provider.postState(latestState);
+        // Wait briefly for the webview to actually resolve, retrying openView while we wait.
+        const t0 = Date.now();
+        while (!provider.isReady() && Date.now() - t0 < 1500) {
+          try {
+            await vscode.commands.executeCommand("workbench.action.openView", "promptLeverage.view");
+          } catch {
+            // ignore
+          }
+          try {
+            await vscode.commands.executeCommand("workbench.action.openView", { viewId: "promptLeverage.view" });
+          } catch {
+            // ignore
+          }
+          await new Promise<void>((resolve) => setTimeout(resolve, 80));
+        }
+        provider.reveal();
+
+        // Poke the webview so it renders immediately.
         provider.postData(buildPanelData());
+        if (latestState) provider.postState(latestState);
       } catch (e) {
         vscode.window.showErrorMessage(
           `Prompt Leverage: failed to open panel (${e instanceof Error ? e.message : String(e)})`,
@@ -1035,7 +938,6 @@ export function activate(context: vscode.ExtensionContext) {
           () => latestState,
           () => buildPanelData(),
           onIntent,
-          ({ text, uploadFullText }) => void runAskInPanel(text, uploadFullText),
           () => {
             panelTab = null;
           },
@@ -1059,26 +961,6 @@ export function activate(context: vscode.ExtensionContext) {
   );
 
   context.subscriptions.push(
-    vscode.commands.registerCommand("promptLeverage.openAsk", async () => {
-      if (askPanel) {
-        askPanel.reveal();
-        return;
-      }
-
-      askPanel = AskPanel.create(
-        context,
-        () => ({ globalIntent, localIntent }),
-        async ({ text, uploadFullText }) => {
-          await runAsk({ text, uploadFullText, sink: askPanelSink });
-        },
-        () => {
-          askPanel = null;
-        },
-      );
-    }),
-  );
-
-  context.subscriptions.push(
     vscode.commands.registerCommand("promptLeverage.insertText", async (text: unknown) => {
       const content = typeof text === "string" ? text : "";
       if (!content) return;
@@ -1095,6 +977,38 @@ export function activate(context: vscode.ExtensionContext) {
       ignoredUntilTs = Date.now() + 10 * 60 * 1000;
       push({ ts: nowIso(), type: "NUDGE_DISMISSED", payload: { kind: "LOOP_WARNING", source: "panel" } });
       vscode.window.showInformationMessage("Prompt Leverage: nudges snoozed for 10 minutes.");
+    }),
+  );
+
+  context.subscriptions.push(
+    vscode.commands.registerCommand("promptLeverage.submitAndCheckpoint", async () => {
+      const cfg = vscode.workspace.getConfiguration("promptLeverage");
+      const submitCmd = (cfg.get<string>("chatSubmitCommandId") ?? "").trim();
+      if (!submitCmd) {
+        vscode.window.showErrorMessage(
+          'Prompt Leverage: set "promptLeverage.chatSubmitCommandId" to your chat submit command id first.',
+        );
+        return;
+      }
+      try {
+        await vscode.commands.executeCommand(submitCmd);
+      } catch (e) {
+        vscode.window.showErrorMessage(
+          `Prompt Leverage: failed to run chat submit command (${e instanceof Error ? e.message : String(e)})`,
+        );
+        return;
+      }
+      await vscode.commands.executeCommand("promptLeverage.checkpoint");
+    }),
+  );
+
+  context.subscriptions.push(
+    vscode.commands.registerCommand("promptLeverage.checkpoint", async () => {
+      // Intended usage: run right after sending an AI prompt.
+      push({ ts: nowIso(), type: "PROMPT_CHECKPOINT", payload: { source: "command" } });
+      emitOptimizerSnapshot = true;
+      scheduleStep("prompt_checkpoint", { force: true });
+      void flushNow();
     }),
   );
 

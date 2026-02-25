@@ -4,8 +4,7 @@ import type { OptimizerState } from "./types";
 type PromptLeverageWebviewMsg =
   | { type: "ready" }
   | { type: "setIntent"; scope: "global" | "local"; text: string }
-  | { type: "ask"; text: string; uploadFullText: boolean }
-  | { type: "toggleHistory" }
+  | { type: "checkpoint" }
   | { type: "insert"; text: string }
   | { type: "ignore" }
   | { type: "collapse" };
@@ -150,24 +149,6 @@ export function renderPromptLeverageHtml(opts?: { variant?: "view" | "hud" }) {
       .spark > div > i { display: block; position: absolute; left: 0; right: 0; bottom: 0; top: 0; background: rgba(16,185,129,0.95); }
       .sparkLbl { display: flex; justify-content: space-between; margin-top: 6px; font-size: 9px; color: var(--zinc-600); }
 
-      .textarea {
-        width: 100%;
-        min-height: 64px;
-        resize: none;
-        padding: 10px;
-        border-radius: 10px;
-        border: 1px solid var(--zinc-800);
-        background: var(--zinc-900);
-        color: var(--zinc-300);
-        outline: none;
-        font-size: 12px;
-        line-height: 1.35;
-      }
-      .textarea:focus { border-color: rgba(16,185,129,0.7); box-shadow: 0 0 0 3px rgba(16,185,129,0.12); }
-      .placeholder { color: var(--zinc-700); }
-
-      .resp { padding: 12px 14px; border-bottom: 1px solid rgba(255,255,255,0.06); }
-      .respText { font-size: 12px; color: var(--zinc-400); line-height: 1.45; white-space: pre-wrap; }
       .btnRow { display: flex; gap: 8px; margin-top: 10px; }
       .btn {
         border-radius: 10px;
@@ -182,23 +163,6 @@ export function renderPromptLeverageHtml(opts?: { variant?: "view" | "hud" }) {
 
       .banner { padding: 12px 14px; background: rgba(245,158,11,0.10); border-bottom: 1px solid rgba(245,158,11,0.24); }
       .banner .txt { font-size: 12px; color: rgba(245,158,11,0.95); margin-bottom: 10px; }
-
-      .historyToggle {
-        padding: 12px 14px;
-        font-size: 10px;
-        color: var(--zinc-600);
-        text-transform: uppercase;
-        letter-spacing: 0.18em;
-        background: transparent;
-        border: none;
-        cursor: pointer;
-      }
-      .historyToggle:hover { color: rgba(16,185,129,0.95); }
-      .history { padding: 0 14px 14px 14px; display: none; }
-      .hItem { border: 1px solid var(--zinc-800); border-radius: 10px; padding: 10px; background: rgba(0,0,0,0.12); }
-      .hItem + .hItem { margin-top: 10px; }
-      .hRole { font-size: 10px; color: var(--zinc-500); letter-spacing: 0.12em; text-transform: uppercase; }
-      .hText { margin-top: 6px; font-size: 12px; color: var(--zinc-300); white-space: pre-wrap; word-break: break-word; line-height: 1.35; }
 
       .mini { font-size: 10px; color: var(--zinc-600); }
       .navBtn {
@@ -264,38 +228,18 @@ export function renderPromptLeverageHtml(opts?: { variant?: "view" | "hud" }) {
                 <div class="k">Leverage Trend</div>
                 <div id="spark" class="spark"></div>
                 <div class="sparkLbl"><span>7 steps ago</span><span>now</span></div>
+                <div class="btnRow" style="margin-top:12px">
+                  <button id="checkpointBtn" class="btn outline" type="button">Checkpoint</button>
+                  <button class="btn ghost" type="button" disabled title="Manual checkpoint after you send a prompt">after prompt</button>
+                </div>
               </div>
             </div>
 
             <div id="tabBodyStats" style="display:none">
               <div class="row"><span class="mini">Time spent</span><span id="statTime" class="v" style="font-size:12px; color: rgba(16,185,129,0.95)">—</span></div>
-              <div class="row" style="margin-top:10px"><span class="mini">Prompts sent</span><span id="statPrompts" class="v" style="font-size:12px; color: rgba(16,185,129,0.95)">—</span></div>
               <div class="row" style="margin-top:10px"><span class="mini">Files modified</span><span id="statFiles" class="v" style="font-size:12px; color: rgba(16,185,129,0.95)">—</span></div>
               <div class="row" style="margin-top:10px"><span class="mini">P(converge)</span><span id="statP" class="v" style="font-size:12px; color: rgba(16,185,129,0.95)">—</span></div>
               <div class="sub" id="statExtra" style="margin-top:12px; padding-top:10px; border-top: 1px solid rgba(255,255,255,0.06)">—</div>
-            </div>
-          </div>
-
-          <!-- Ask input -->
-          <div class="block" style="padding-top:12px; padding-bottom:12px">
-            <textarea id="askInput" class="textarea" placeholder="> type your next step..."></textarea>
-            <div class="row" style="margin-top:10px">
-              <label class="mini" style="display:flex; gap:8px; align-items:center; cursor:pointer;">
-                <input id="uploadFullText" type="checkbox" />
-                store raw prompt in telemetry
-              </label>
-              <button id="sendAsk" class="btn outline" type="button">Send</button>
-            </div>
-            <div class="sub">Enter to send · Shift+Enter for newline</div>
-          </div>
-
-          <!-- Response -->
-          <div id="responseBlock" class="resp" style="display:none">
-            <div class="k">Response</div>
-            <div id="responseText" class="respText"></div>
-            <div class="btnRow">
-              <button id="insertBtn" class="btn outline" type="button">Insert</button>
-              <button id="copyBtn" class="btn ghost" type="button">Copy</button>
             </div>
           </div>
 
@@ -307,9 +251,6 @@ export function renderPromptLeverageHtml(opts?: { variant?: "view" | "hud" }) {
               <button id="dismissBtn" class="btn ghost" type="button">Dismiss</button>
             </div>
           </div>
-
-          <button id="historyToggle" class="historyToggle" type="button">View History →</button>
-          <div id="history" class="history"></div>
         </div>
       </div>
     </div>
@@ -334,32 +275,20 @@ export function renderPromptLeverageHtml(opts?: { variant?: "view" | "hud" }) {
       const tabBodyProgress = $("tabBodyProgress");
       const tabBodyStats = $("tabBodyStats");
       const statTime = $("statTime");
-      const statPrompts = $("statPrompts");
       const statFiles = $("statFiles");
       const statP = $("statP");
       const statExtra = $("statExtra");
-      const askInput = $("askInput");
-      const uploadFullText = $("uploadFullText");
-      const sendAsk = $("sendAsk");
-      const responseBlock = $("responseBlock");
-      const responseText = $("responseText");
-      const copyBtn = $("copyBtn");
-      const insertBtn = $("insertBtn");
       const banner = $("banner");
       const investigateBtn = $("investigateBtn");
       const dismissBtn = $("dismissBtn");
-      const historyToggle = $("historyToggle");
-      const history = $("history");
       const panel = $("panel");
       const collapsed = $("collapsed");
+      const checkpointBtn = $("checkpointBtn");
       const collapseBtn = $("collapseBtn");
       const expandBtn = $("expandBtn");
 
       let activeTab = "progress";
-      let showHistory = false;
       let data = { globalProgress: 0, goals: [], currentGoalIndex: 0 };
-      let askHistory = [];
-      let lastResponse = null;
 
       function setMode(mode) {
         const m = String(mode || "");
@@ -403,34 +332,6 @@ export function renderPromptLeverageHtml(opts?: { variant?: "view" | "hud" }) {
         });
       }
 
-      function renderHistory() {
-        history.style.display = showHistory ? "block" : "none";
-        historyToggle.textContent = showHistory ? "Hide History →" : "View History →";
-        if (!showHistory) return;
-        history.innerHTML = "";
-        const items = askHistory.slice(-10);
-        if (!items.length) {
-          const empty = document.createElement("div");
-          empty.className = "mini";
-          empty.textContent = "No prompts yet.";
-          history.appendChild(empty);
-          return;
-        }
-        items.forEach((m) => {
-          const box = document.createElement("div");
-          box.className = "hItem";
-          const role = document.createElement("div");
-          role.className = "hRole";
-          role.textContent = m.role;
-          const text = document.createElement("div");
-          text.className = "hText";
-          text.textContent = m.text;
-          box.appendChild(role);
-          box.appendChild(text);
-          history.appendChild(box);
-        });
-      }
-
       function renderData() {
         const gProg = Number(data.globalProgress) || 0;
         globalBar.style.width = Math.max(0, Math.min(100, gProg)) + "%";
@@ -452,15 +353,9 @@ export function renderPromptLeverageHtml(opts?: { variant?: "view" | "hud" }) {
         renderSpark(cur?.leverageTrend || []);
 
         statTime.textContent = cur?.timeSpent || "—";
-        statPrompts.textContent = typeof cur?.promptCount === "number" ? String(cur.promptCount) : "—";
         statFiles.textContent = typeof cur?.filesModified === "number" ? String(cur.filesModified) : "—";
         statP.textContent = typeof cur?.progress === "number" ? (String(cur.progress) + "%") : "—";
-
-        if (cur && typeof cur.promptCount === "number" && typeof cur.filesModified === "number" && cur.filesModified > 0) {
-          statExtra.textContent = "Avg. " + (cur.promptCount / Math.max(1, cur.filesModified)).toFixed(1) + " prompts per file";
-        } else {
-          statExtra.textContent = "—";
-        }
+        statExtra.textContent = "Telemetry-only: token usage is captured via the DevPulse LLM gateway.";
       }
 
       function renderState(state) {
@@ -472,12 +367,6 @@ export function renderPromptLeverageHtml(opts?: { variant?: "view" | "hud" }) {
         // Banner when drifting/looping
         const showBanner = state.mode === "Looping" || state.mode === "Drifting";
         banner.style.display = showBanner ? "block" : "none";
-
-        // Response
-        if (lastResponse && lastResponse.text) {
-          responseBlock.style.display = "block";
-          responseText.textContent = lastResponse.text;
-        }
       }
 
       function setTab(tab) {
@@ -488,15 +377,6 @@ export function renderPromptLeverageHtml(opts?: { variant?: "view" | "hud" }) {
         tabBodyStats.style.display = tab === "statistics" ? "block" : "none";
       }
 
-      function submitAsk() {
-        const text = String(askInput.value || "").trim();
-        if (!text) return;
-        askInput.value = "";
-        askHistory.push({ role: "user", text });
-        renderHistory();
-        vscode.postMessage({ type: "ask", text, uploadFullText: !!uploadFullText.checked });
-      }
-
       window.addEventListener("message", (event) => {
         const msg = event.data;
         if (!msg || typeof msg !== "object") return;
@@ -505,40 +385,14 @@ export function renderPromptLeverageHtml(opts?: { variant?: "view" | "hud" }) {
           data = msg.data || data;
           renderData();
         }
-        if (msg.type === "ask_append") {
-          const role = msg.role || "assistant";
-          const text = String(msg.text || "");
-          const meta = msg.meta ? String(msg.meta) : "";
-          if (role === "assistant") {
-            lastResponse = { text, meta };
-            askHistory.push({ role: "assistant", text });
-          } else if (role === "system") {
-            askHistory.push({ role: "system", text: meta ? (meta + ": " + text) : text });
-          }
-          renderHistory();
-          if (lastResponse && lastResponse.text) {
-            responseBlock.style.display = "block";
-            responseText.textContent = lastResponse.text;
-          }
-        }
-        if (msg.type === "ask_status") {
-          const sending = msg.value === "sending";
-          sendAsk.textContent = sending ? "Sending…" : "Send";
-          sendAsk.disabled = sending;
-        }
       });
 
       collapseBtn.addEventListener("click", () => setCollapsed(true));
       expandBtn.addEventListener("click", () => setCollapsed(false));
+      checkpointBtn?.addEventListener("click", () => vscode.postMessage({ type: "checkpoint" }));
 
       tabProgress.addEventListener("click", () => setTab("progress"));
       tabStats.addEventListener("click", () => setTab("statistics"));
-
-      historyToggle.addEventListener("click", () => {
-        showHistory = !showHistory;
-        renderHistory();
-        vscode.postMessage({ type: "toggleHistory" });
-      });
 
       prevGoal.addEventListener("click", () => {
         const goals = Array.isArray(data.goals) ? data.goals : [];
@@ -553,23 +407,6 @@ export function renderPromptLeverageHtml(opts?: { variant?: "view" | "hud" }) {
         data.currentGoalIndex = (Number(data.currentGoalIndex) || 0) + 1;
         if (data.currentGoalIndex >= goals.length) data.currentGoalIndex = 0;
         renderData();
-      });
-
-      sendAsk.addEventListener("click", submitAsk);
-      askInput.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" && !e.shiftKey) {
-          e.preventDefault();
-          submitAsk();
-        }
-      });
-
-      copyBtn.addEventListener("click", () => {
-        if (!lastResponse || !lastResponse.text) return;
-        navigator.clipboard?.writeText(lastResponse.text).catch(() => {});
-      });
-      insertBtn.addEventListener("click", () => {
-        if (!lastResponse || !lastResponse.text) return;
-        vscode.postMessage({ type: "insert", text: lastResponse.text });
       });
 
       dismissBtn.addEventListener("click", () => { banner.style.display = "none"; });
@@ -598,13 +435,14 @@ export function renderPromptLeverageHtml(opts?: { variant?: "view" | "hud" }) {
 export class PromptLeverageViewProvider implements vscode.WebviewViewProvider {
   public static readonly viewType = "promptLeverage.view";
   private view?: vscode.WebviewView;
+  private ready = false;
+  private readyWaiters: Array<() => void> = [];
 
   constructor(
     private readonly context: vscode.ExtensionContext,
     private readonly getLatestState: () => OptimizerState | null,
     private readonly getPanelData: () => unknown,
     private readonly onIntent: (scope: "global" | "local", text: string) => void,
-    private readonly onAsk: (opts: { text: string; uploadFullText: boolean }) => void,
   ) {}
 
   resolveWebviewView(
@@ -613,6 +451,10 @@ export class PromptLeverageViewProvider implements vscode.WebviewViewProvider {
     _token: vscode.CancellationToken,
   ): void {
     this.view = webviewView;
+    this.ready = true;
+    const waiters = this.readyWaiters;
+    this.readyWaiters = [];
+    for (const w of waiters) w();
     webviewView.webview.options = { enableScripts: true };
     webviewView.webview.html = renderPromptLeverageHtml({ variant: "view" });
 
@@ -631,10 +473,8 @@ export class PromptLeverageViewProvider implements vscode.WebviewViewProvider {
         const st = this.getLatestState();
         if (st) webviewView.webview.postMessage({ type: "state", state: st });
       }
-      if (type === "ask") {
-        const text = typeof (msg as any).text === "string" ? (msg as any).text : "";
-        const uploadFullText = !!(msg as any).uploadFullText;
-        this.onAsk({ text, uploadFullText });
+      if (type === "checkpoint") {
+        void vscode.commands.executeCommand("promptLeverage.checkpoint");
       }
       if (type === "insert") {
         const text = typeof (msg as any).text === "string" ? (msg as any).text : "";
@@ -649,21 +489,29 @@ export class PromptLeverageViewProvider implements vscode.WebviewViewProvider {
     });
   }
 
+  public whenReady(): Promise<void> {
+    if (this.ready && this.view) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      this.readyWaiters.push(resolve);
+    });
+  }
+
+  public isReady(): boolean {
+    return !!this.view;
+  }
+
+  public reveal() {
+    this.view?.show?.(true);
+  }
+
   public postState(state: OptimizerState) {
     this.view?.show?.(true);
     this.view?.webview.postMessage({ type: "state", state });
   }
 
   public postData(data: unknown) {
+    this.view?.show?.(true);
     this.view?.webview.postMessage({ type: "data", data });
-  }
-
-  public postAskStatus(value: "idle" | "sending") {
-    this.view?.webview.postMessage({ type: "ask_status", value });
-  }
-
-  public postAskAppend(msg: { role: "assistant" | "system"; text: string; meta?: string }) {
-    this.view?.webview.postMessage({ type: "ask_append", ...msg });
   }
 }
 

@@ -19,8 +19,12 @@
         "title": "Prompt Leverage: Set Telemetry Token"
       },
       {
-        "command": "promptLeverage.openAsk",
-        "title": "Prompt Leverage: Ask"
+        "command": "promptLeverage.submitAndCheckpoint",
+        "title": "Prompt Leverage: Send Prompt + Checkpoint"
+      },
+      {
+        "command": "promptLeverage.checkpoint",
+        "title": "Prompt Leverage: Checkpoint (after prompt)"
       },
       {
         "command": "promptLeverage.openPanel",
@@ -39,6 +43,18 @@
         "title": "Prompt Leverage: Ignore Nudge"
       }
     ],
+    "keybindings": [
+      {
+        "command": "promptLeverage.submitAndCheckpoint",
+        "key": "enter",
+        "when": "chatInputHasFocus && config.promptLeverage.chatSubmitCommandId"
+      },
+      {
+        "command": "promptLeverage.submitAndCheckpoint",
+        "key": "enter",
+        "when": "inlineChatHasFocus && config.promptLeverage.chatSubmitCommandId"
+      }
+    ],
     "configuration": {
       "title": "Prompt Leverage",
       "properties": {
@@ -46,6 +62,11 @@
           "type": "string",
           "default": "http://127.0.0.1:3000",
           "description": "Base URL of the DevPulse server (used for /api/telemetry/*)."
+        },
+        "promptLeverage.chatSubmitCommandId": {
+          "type": "string",
+          "default": "",
+          "description": "Command ID used to submit your chat prompt (e.g. Copilot/Cursor chat). Used by: Prompt Leverage: Send Prompt + Checkpoint."
         },
         "promptLeverage.token": {
           "type": "string",
