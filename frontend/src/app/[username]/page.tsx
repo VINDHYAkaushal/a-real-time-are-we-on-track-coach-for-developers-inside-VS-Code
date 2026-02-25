@@ -299,7 +299,13 @@ function RepoCard({ repo }: { repo: RepoNode }) {
   );
 }
 
-export default async function ProfilePage({ params }: { params: Promise<{ username: string }> }) {
+export default async function ProfilePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ username: string }>;
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { username: raw } = await params;
   const username = decodeURIComponent(raw || "");
 
@@ -380,6 +386,35 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
     ["BREADTH", sub.breadth],
     ["COMMUNITY", sub.community],
   ];
+
+  // Server-rendered filtering (no new metrics, just reorganizing existing visuals).
+  const sp = (await searchParams) ?? {};
+  const q = typeof sp.q === "string" ? sp.q.trim() : "";
+  const section = (typeof sp.section === "string" ? sp.section : "all").toLowerCase();
+  const activeSection = section === "output" || section === "hygiene" ? section : "all";
+  const tokens = q.toLowerCase().split(/\s+/).filter(Boolean);
+
+  function matches(terms: string[]) {
+    if (!tokens.length) return true;
+    return tokens.every((tok) => terms.some((t) => t.includes(tok)));
+  }
+
+  const showAI = activeSection === "all" && matches(["ai", "analysis", "strength", "strengths", "work", "style"]);
+  const showOutput =
+    (activeSection === "all" || activeSection === "output") &&
+    matches(["output", "build", "buildscore", "score", "commit", "commits", "streak", "activity", "heatmap", "language", "languages", "skill", "fingerprint"]);
+  const showHygiene =
+    (activeSection === "all" || activeSection === "hygiene") &&
+    matches(["hygiene", "process", "artifact", "artifacts", "repo", "repos", "ci", "tested", "tests", "fork", "stars"]);
+
+  const showAny = showAI || showOutput || showHygiene;
+
+  function pillClass(active: boolean) {
+    return [
+      "rounded-full border px-3 py-1 font-mono text-[11px] transition-colors",
+      active ? "border-primary/40 bg-primary/10 text-primary" : "border-border/50 bg-card/30 text-muted-foreground hover:border-primary/30 hover:text-primary",
+    ].join(" ");
+  }
 
   return (
     <StickyProfileNavShell
@@ -472,128 +507,182 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
           {/* ─── MAIN CONTENT ─── */}
           <main className="min-w-0 flex-1 space-y-6">
 
-            {/* AI Analysis — the hook */}
-            {aiAnalysis ? (
-              <section className="rounded-xl border border-emerald-400/20 bg-emerald-400/[0.03] p-6">
-                <div className="mb-4 flex items-center gap-3">
-                  <div className="h-px w-6 bg-emerald-400/30" />
-                  <span className="text-[10px] font-semibold uppercase tracking-[0.25em] text-emerald-400/70">AI Analysis</span>
+            {/* Filters + search (reorg only; no new metrics) */}
+            <section className="rounded-xl border border-border/50 bg-card/40 p-4">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link href={`?section=all${q ? `&q=${encodeURIComponent(q)}` : ""}`} className={pillClass(activeSection === "all")}>
+                    all
+                  </Link>
+                  <Link href={`?section=output${q ? `&q=${encodeURIComponent(q)}` : ""}`} className={pillClass(activeSection === "output")}>
+                    output
+                  </Link>
+                  <Link href={`?section=hygiene${q ? `&q=${encodeURIComponent(q)}` : ""}`} className={pillClass(activeSection === "hygiene")}>
+                    process hygiene
+                  </Link>
                 </div>
-                <p className="text-[15px] leading-relaxed text-foreground/90">
-                  {aiAnalysis.summary}
-                </p>
-                {aiAnalysis.strengths.length > 0 && (
-                  <div className="mt-5 space-y-2.5">
-                    <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">Key Strengths</div>
-                    {aiAnalysis.strengths.map((s, i) => (
-                      <div key={i} className="flex gap-3 text-sm leading-relaxed text-muted-foreground">
-                        <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />
-                        <span>{s}</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-                {aiAnalysis.workStyle && (
-                  <div className="mt-5 border-t border-border/30 pt-4">
-                    <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">Work Style</div>
-                    <p className="mt-2 text-sm leading-relaxed text-muted-foreground italic">{aiAnalysis.workStyle}</p>
-                  </div>
-                )}
-              </section>
-            ) : (
-              <section className="rounded-xl border border-border/30 bg-card/20 p-6">
-                <div className="mb-3 flex items-center gap-3">
-                  <div className="h-px w-6 bg-border/50" />
-                  <span className="text-[10px] font-semibold uppercase tracking-[0.25em] text-muted-foreground">AI Analysis</span>
-                </div>
-                <p className="text-sm text-muted-foreground/60 italic">
-                  {isOwner
-                    ? "Hit \"refresh\" to generate your AI-powered engineering character analysis."
-                    : "AI analysis has not been generated yet."}
-                </p>
-              </section>
-            )}
-
-            {/* Build Activity heatmap */}
-            <section className="rounded-xl border border-border/50 bg-card/40 p-6">
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <h2 className="text-lg font-bold tracking-tight">Build Activity</h2>
-                  <p className="mt-1 text-xs text-muted-foreground">Cross-platform commits, solves & builds — last 6 months</p>
-                </div>
-                <div className="flex gap-6 text-right">
-                  <div>
-                    <div className="text-2xl font-bold text-foreground">{longestStreak}</div>
-                    <div className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Day Streak</div>
-                  </div>
-                  <div>
-                    <div className="text-2xl font-bold text-foreground">{totalCommits.toLocaleString()}</div>
-                    <div className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Total Actions</div>
-                  </div>
-                </div>
-              </div>
-              <div className="mt-5">
-                <ContributionHeatmap days={calendar} />
+                <form method="GET" className="flex items-center gap-2">
+                  <input type="hidden" name="section" value={activeSection} />
+                  <input
+                    name="q"
+                    defaultValue={q}
+                    placeholder="Search sections (commits, streak, languages, ci, tested…)"
+                    className="w-full rounded-xl border border-border/60 bg-background/40 px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 sm:w-[360px]"
+                  />
+                  <button
+                    type="submit"
+                    className="inline-flex rounded-xl border border-border/50 bg-card/40 px-3 py-2 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
+                  >
+                    search
+                  </button>
+                </form>
               </div>
             </section>
 
-            {/* Skill Fingerprint + Languages row */}
-            <div className="grid gap-6 md:grid-cols-2">
-              {/* Skill Fingerprint */}
-              <section className="rounded-xl border border-border/50 bg-card/40 p-6">
-                <h2 className="text-lg font-bold tracking-tight">Skill Fingerprint</h2>
-                <p className="mt-1 text-xs text-muted-foreground">Unique to you — based on verified usage</p>
-                <div className="mt-4 flex items-center justify-center">
-                  <div className="h-52 w-52">
-                    <SkillRadar sub={sub} />
-                  </div>
+            {!showAny ? (
+              <section className="rounded-xl border border-border/50 bg-card/30 p-6">
+                <div className="text-sm text-muted-foreground">
+                  No matches for <span className="font-mono text-foreground">{q ? JSON.stringify(q) : "your search"}</span>.
                 </div>
               </section>
+            ) : null}
 
-              {/* Languages */}
+            {/* AI Analysis — the hook (kept as-is; not a new metric) */}
+            {showAI ? (
+              aiAnalysis ? (
+                <section className="rounded-xl border border-emerald-400/20 bg-emerald-400/[0.03] p-6">
+                  <div className="mb-4 flex items-center gap-3">
+                    <div className="h-px w-6 bg-emerald-400/30" />
+                    <span className="text-[10px] font-semibold uppercase tracking-[0.25em] text-emerald-400/70">AI Analysis</span>
+                  </div>
+                  <p className="text-[15px] leading-relaxed text-foreground/90">
+                    {aiAnalysis.summary}
+                  </p>
+                  {aiAnalysis.strengths.length > 0 && (
+                    <div className="mt-5 space-y-2.5">
+                      <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">Key Strengths</div>
+                      {aiAnalysis.strengths.map((s, i) => (
+                        <div key={i} className="flex gap-3 text-sm leading-relaxed text-muted-foreground">
+                          <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />
+                          <span>{s}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {aiAnalysis.workStyle && (
+                    <div className="mt-5 border-t border-border/30 pt-4">
+                      <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">Work Style</div>
+                      <p className="mt-2 text-sm leading-relaxed text-muted-foreground italic">{aiAnalysis.workStyle}</p>
+                    </div>
+                  )}
+                </section>
+              ) : (
+                <section className="rounded-xl border border-border/30 bg-card/20 p-6">
+                  <div className="mb-3 flex items-center gap-3">
+                    <div className="h-px w-6 bg-border/50" />
+                    <span className="text-[10px] font-semibold uppercase tracking-[0.25em] text-muted-foreground">AI Analysis</span>
+                  </div>
+                  <p className="text-sm text-muted-foreground/60 italic">
+                    {isOwner
+                      ? "Hit \"refresh\" to generate your AI-powered engineering character analysis."
+                      : "AI analysis has not been generated yet."}
+                  </p>
+                </section>
+              )
+            ) : null}
+
+            {/* Output metrics (existing visuals only) */}
+            {showOutput ? (
               <section className="rounded-xl border border-border/50 bg-card/40 p-6">
-                <h2 className="text-lg font-bold tracking-tight">Languages</h2>
-                <p className="mt-1 text-xs text-muted-foreground">Verified by commit analysis — not self-reported</p>
-                <div className="mt-5 space-y-4">
-                  {topLanguages.map((lang) => (
-                    <div key={lang.name}>
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm font-semibold">{lang.name}</span>
-                        <span className="text-xs text-muted-foreground">{lang.pct}%</span>
+                <div className="mb-4 flex items-center gap-3">
+                  <div className="h-px w-6 bg-border/50" />
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.25em] text-muted-foreground">Output metrics</span>
+                </div>
+
+                {/* Build Activity heatmap */}
+                <div className="rounded-xl border border-border/40 bg-background/20 p-5">
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <h2 className="text-lg font-bold tracking-tight">Build Activity</h2>
+                      <p className="mt-1 text-xs text-muted-foreground">Cross-platform commits, solves & builds — last 6 months</p>
+                    </div>
+                    <div className="flex gap-6 text-right">
+                      <div>
+                        <div className="text-2xl font-bold text-foreground">{longestStreak}</div>
+                        <div className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Day Streak</div>
                       </div>
-                      <div className="mt-1 h-0.5 w-full rounded-full bg-secondary">
-                        <div
-                          className={`h-0.5 rounded-full ${LANG_COLORS[lang.name] ?? "bg-primary"} transition-all duration-700`}
-                          style={{ width: `${lang.pct}%` }}
-                        />
+                      <div>
+                        <div className="text-2xl font-bold text-foreground">{totalCommits.toLocaleString()}</div>
+                        <div className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Total Actions</div>
                       </div>
                     </div>
+                  </div>
+                  <div className="mt-5">
+                    <ContributionHeatmap days={calendar} />
+                  </div>
+                </div>
+
+                {/* Skill Fingerprint + Languages row */}
+                <div className="mt-6 grid gap-6 md:grid-cols-2">
+                  {/* Skill Fingerprint */}
+                  <section className="rounded-xl border border-border/40 bg-background/20 p-5">
+                    <h2 className="text-lg font-bold tracking-tight">Skill Fingerprint</h2>
+                    <p className="mt-1 text-xs text-muted-foreground">Unique to you — based on verified usage</p>
+                    <div className="mt-4 flex items-center justify-center">
+                      <div className="h-52 w-52">
+                        <SkillRadar sub={sub} />
+                      </div>
+                    </div>
+                  </section>
+
+                  {/* Languages */}
+                  <section className="rounded-xl border border-border/40 bg-background/20 p-5">
+                    <h2 className="text-lg font-bold tracking-tight">Languages</h2>
+                    <p className="mt-1 text-xs text-muted-foreground">Verified by commit analysis — not self-reported</p>
+                    <div className="mt-5 space-y-4">
+                      {topLanguages.map((lang) => (
+                        <div key={lang.name}>
+                          <div className="flex items-center justify-between">
+                            <span className="text-sm font-semibold">{lang.name}</span>
+                            <span className="text-xs text-muted-foreground">{lang.pct}%</span>
+                          </div>
+                          <div className="mt-1 h-0.5 w-full rounded-full bg-secondary">
+                            <div
+                              className={`h-0.5 rounded-full ${LANG_COLORS[lang.name] ?? "bg-primary"} transition-all duration-700`}
+                              style={{ width: `${lang.pct}%` }}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                </div>
+              </section>
+            ) : null}
+
+            {/* Process hygiene metrics (existing visuals only) */}
+            {showHygiene ? (
+              <section className="rounded-xl border border-border/50 bg-card/40 p-6">
+                <div className="mb-4 flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="h-px w-6 bg-border/50" />
+                    <span className="text-[10px] font-semibold uppercase tracking-[0.25em] text-muted-foreground">Process hygiene metrics</span>
+                  </div>
+                  <Link
+                    href={`https://github.com/${encodeURIComponent(username)}?tab=repositories`}
+                    target="_blank"
+                    className="text-xs text-muted-foreground hover:text-primary transition-colors"
+                  >
+                    View all &rarr;
+                  </Link>
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {topRepos.map((repo) => (
+                    <RepoCard key={repo.name} repo={repo} />
                   ))}
                 </div>
               </section>
-            </div>
-
-            {/* Top Artifacts */}
-            <section>
-              <div className="mb-4 flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="h-px flex-1 bg-border/50" style={{ width: 24 }} />
-                  <span className="text-[10px] font-semibold uppercase tracking-[0.25em] text-muted-foreground">Top Artifacts</span>
-                </div>
-                <Link
-                  href={`https://github.com/${encodeURIComponent(username)}?tab=repositories`}
-                  target="_blank"
-                  className="text-xs text-muted-foreground hover:text-primary transition-colors"
-                >
-                  View all &rarr;
-                </Link>
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {topRepos.map((repo) => (
-                  <RepoCard key={repo.name} repo={repo} />
-                ))}
-              </div>
-            </section>
+            ) : null}
 
             {/* Skill Mirror (coaching) */}
             <section className="rounded-xl border border-border/50 bg-card/40 p-6">
