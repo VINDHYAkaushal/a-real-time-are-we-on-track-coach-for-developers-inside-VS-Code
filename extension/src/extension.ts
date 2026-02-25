@@ -162,9 +162,37 @@ export function activate(context: vscode.ExtensionContext) {
   status.show();
   context.subscriptions.push(status);
 
-  const sessionId = newId();
-  const startedAt = nowIso();
+  // Connection indicator (telemetry flush health).
+  const connStatus = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 101);
+  connStatus.text = "$(radio-tower) Ext: …";
+  connStatus.tooltip = "Prompt Leverage connection status";
+  connStatus.show();
+  context.subscriptions.push(connStatus);
+
   const repoRoot = vscode.workspace.workspaceFolders?.[0]?.uri?.fsPath ?? null;
+
+  function sessionKeyForRepo(root: string | null) {
+    if (!root) return "promptLeverage.session.no_repo";
+    // Keep key length short + stable.
+    const h = sha256Hex(root).slice(0, 12);
+    return `promptLeverage.session.${h}`;
+  }
+
+  const sessionKey = sessionKeyForRepo(repoRoot);
+  const saved = context.globalState.get(sessionKey) as
+    | { sessionId?: unknown; startedAt?: unknown; repoRoot?: unknown }
+    | undefined;
+
+  const savedSessionId = typeof saved?.sessionId === "string" ? saved.sessionId : null;
+  const savedStartedAt = typeof saved?.startedAt === "string" ? saved.startedAt : null;
+
+  const sessionId = savedSessionId ?? newId();
+  const startedAt = savedStartedAt ?? nowIso();
+
+  if (!savedSessionId || !savedStartedAt) {
+    // Persist session id per repoRoot so history survives reloads.
+    void context.globalState.update(sessionKey, { sessionId, startedAt, repoRoot });
+  }
 
   let buffered: TelemetryEvent[] = [{ ts: startedAt, type: "SESSION_STARTED", payload: { sessionId, repoRoot } }];
   let askPanel: AskPanel | null = null;
@@ -175,6 +203,56 @@ export function activate(context: vscode.ExtensionContext) {
   let trajectory: OptimizerState["trajectory"] = [];
   let ignoredUntilTs: number | null = null;
   let hud: PromptLeverageHudPanel | null = null;
+
+  let lastFlushOkAtMs: number | null = null;
+  let lastFlushError: string | null = null;
+
+  function refreshConnIndicator() {
+    const cfg = vscode.workspace.getConfiguration("promptLeverage");
+    const token = cfg.get<string>("token") ?? "";
+
+    if (!token) {
+      connStatus.text = "$(key) Ext: token missing";
+      connStatus.tooltip = "Set token: Prompt Leverage: Set Telemetry Token";
+      return;
+    }
+
+    const now = Date.now();
+    const okFresh = lastFlushOkAtMs !== null && now - lastFlushOkAtMs <= 90_000;
+    const okStale = lastFlushOkAtMs !== null && !okFresh;
+
+    if (lastFlushError && /401|unauthorized/i.test(lastFlushError)) {
+      connStatus.text = "$(error) Ext: token invalid";
+      connStatus.tooltip = "Telemetry rejected (401). Rotate token and paste into the extension.";
+      return;
+    }
+
+    if (okFresh) {
+      connStatus.text = "$(check) Ext: connected";
+      connStatus.tooltip = `Last telemetry flush: ${new Date(lastFlushOkAtMs!).toLocaleString()}`;
+      return;
+    }
+
+    if (okStale) {
+      connStatus.text = "$(circle-slash) Ext: disconnected";
+      connStatus.tooltip = `Last telemetry flush: ${new Date(lastFlushOkAtMs!).toLocaleString()}`;
+      return;
+    }
+
+    if (lastFlushError) {
+      connStatus.text = "$(alert) Ext: error";
+      connStatus.tooltip = `Last flush error: ${lastFlushError}`;
+      return;
+    }
+
+    connStatus.text = "$(sync~spin) Ext: waiting";
+    connStatus.tooltip = "Waiting for first telemetry flush…";
+  }
+
+  // Keep indicator fresh even if no events are emitted.
+  const connTimer = setInterval(refreshConnIndicator, 5000);
+  context.subscriptions.push({ dispose: () => clearInterval(connTimer) });
+  refreshConnIndicator();
 
   // Editor churn (git-free "cost"): chars inserted/deleted since last step.
   let editorInsertedChars = 0;
@@ -343,7 +421,10 @@ export function activate(context: vscode.ExtensionContext) {
     const cfg = vscode.workspace.getConfiguration("promptLeverage");
     const serverUrl = cfg.get<string>("serverUrl") ?? "http://localhost:3000";
     const token = cfg.get<string>("token") ?? "";
-    if (!token || buffered.length === 0) return;
+    if (!token || buffered.length === 0) {
+      refreshConnIndicator();
+      return;
+    }
 
     snapshotFileActivity();
 
@@ -353,6 +434,13 @@ export function activate(context: vscode.ExtensionContext) {
       token,
       payload: { sessionId, repoRoot, startedAt, events },
     });
+    if (result.ok) {
+      lastFlushOkAtMs = Date.now();
+      lastFlushError = null;
+    } else {
+      lastFlushError = result.error ?? "Unknown error";
+    }
+    refreshConnIndicator();
     if (!result.ok) {
       buffered = [...events, ...buffered];
     }
