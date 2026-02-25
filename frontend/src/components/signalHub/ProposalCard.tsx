@@ -11,7 +11,17 @@ function formatDate(iso: string): string {
   });
 }
 
-export function ProposalCard({ proposal }: { proposal: SignalProposal }) {
+export function ProposalCard({
+  proposal,
+  onToggleUpvote,
+  onOpenComments,
+  busy,
+}: {
+  proposal: SignalProposal;
+  onToggleUpvote?: (p: SignalProposal) => void;
+  onOpenComments?: (p: SignalProposal) => void;
+  busy?: boolean;
+}) {
   return (
     <section className="rounded-xl border border-border/50 bg-card/40 p-6 hover-lift hover:border-primary/30 hover:bg-card/60">
       <div className="flex items-start justify-between gap-4">
@@ -41,14 +51,31 @@ export function ProposalCard({ proposal }: { proposal: SignalProposal }) {
         </div>
 
         <div className="flex items-center gap-4 shrink-0">
-          <div className="flex items-center gap-1 text-muted-foreground">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => onToggleUpvote?.(proposal)}
+            className={[
+              "flex items-center gap-1 font-mono text-xs transition-colors",
+              proposal.viewerHasUpvoted ? "text-primary" : "text-muted-foreground hover:text-primary",
+              busy ? "opacity-60 cursor-not-allowed" : "",
+            ].join(" ")}
+            aria-label={proposal.viewerHasUpvoted ? "Remove upvote" : "Upvote"}
+            title={proposal.viewerHasUpvoted ? "Upvoted" : "Upvote"}
+          >
             <ArrowUpCircle className="h-4 w-4" />
-            <span className="font-mono text-xs">{proposal.upvotes}</span>
-          </div>
-          <div className="flex items-center gap-1 text-muted-foreground">
+            <span>{proposal.upvotes}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenComments?.(proposal)}
+            className="flex items-center gap-1 text-muted-foreground hover:text-primary transition-colors font-mono text-xs"
+            aria-label="Open comments"
+            title="Comments"
+          >
             <MessageSquare className="h-4 w-4" />
-            <span className="font-mono text-xs">{proposal.comments}</span>
-          </div>
+            <span>{proposal.comments}</span>
+          </button>
         </div>
       </div>
 
