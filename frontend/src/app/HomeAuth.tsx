@@ -121,7 +121,7 @@ export function HomeAuth() {
       <div className="flex flex-col gap-2">
         <button
           type="button"
-          onClick={() => signIn("github", { callbackUrl: "/?autogen=1" })}
+          onClick={() => signIn("github", { callbackUrl: "/" })}
           className="group relative inline-flex items-center justify-center gap-3 overflow-hidden rounded-lg border border-primary bg-primary/10 px-7 py-4 sm:py-3.5 font-mono text-sm text-primary transition-all duration-500 hover:text-primary-foreground active:scale-[0.98]"
         >
           <span className="relative z-10">Connect GitHub — it&apos;s free</span>
