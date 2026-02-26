@@ -1,0 +1,39 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "SmokeThrash: stream error (repeat same failure)",
+      "type": "shell",
+      "command": "npm",
+      "args": ["run", "stream:error"]
+    },
+    {
+      "label": "SmokeThrash: stream clean (no errors)",
+      "type": "shell",
+      "command": "npm",
+      "args": ["run", "stream:clean"]
+    },
+    {
+      "label": "SmokeThrash: fix error (return clean)",
+      "type": "shell",
+      "command": "npm",
+      "args": ["run", "fix"]
+    },
+    {
+      "label": "SmokeThrash: validate",
+      "type": "shell",
+      "command": "npm",
+      "args": ["run", "validate"],
+      "group": "test",
+      "problemMatcher": ["$tsc"]
+    },
+    {
+      "label": "SmokeThrash: test (pass)",
+      "type": "shell",
+      "command": "npm",
+      "args": ["run", "test:pass"],
+      "group": "test"
+    }
+  ]
+}
+

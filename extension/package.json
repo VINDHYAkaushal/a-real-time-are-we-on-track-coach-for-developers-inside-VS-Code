@@ -85,7 +85,8 @@
     }
   },
   "scripts": {
-    "compile": "tsc -p .",
+    "build:webview": "node ./scripts/build-webview.mjs",
+    "compile": "npm run build:webview && tsc -p .",
     "watch": "tsc -watch -p .",
     "package": "npx @vscode/vsce package"
   },

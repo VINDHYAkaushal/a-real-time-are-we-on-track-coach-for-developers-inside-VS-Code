@@ -1,7 +1,7 @@
 import * as vscode from "vscode";
 import crypto from "node:crypto";
 
-import { PromptLeverageViewProvider } from "./panelView";
+import { PromptLeverageViewProvider } from "./panelViewReact";
 import type { OptimizerState, SessionMode, TelemetryEvent } from "./types";
 import { flushEvents } from "./telemetryClient";
 import { PromptLeverageHudPanel } from "./hudPanel";

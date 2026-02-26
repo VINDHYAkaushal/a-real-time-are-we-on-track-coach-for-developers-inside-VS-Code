@@ -1,0 +1,17 @@
+{
+  "name": "prompt-leverage-mvp-demo",
+  "private": true,
+  "version": "0.0.0",
+  "type": "commonjs",
+  "scripts": {
+    "validate": "tsc -p tsconfig.json --noEmit",
+    "test:pass": "node scripts/test-pass.js",
+    "stream": "node scripts/stream.js",
+    "flicker": "node scripts/flicker.js"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.30",
+    "typescript": "^5.6.3"
+  }
+}
+

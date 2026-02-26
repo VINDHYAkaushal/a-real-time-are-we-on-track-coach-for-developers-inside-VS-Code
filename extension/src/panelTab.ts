@@ -1,7 +1,7 @@
 import * as vscode from "vscode";
 
 import type { OptimizerState } from "./types";
-import { renderPromptLeverageHtml } from "./panelView";
+import { renderPromptLeverageHtml } from "./panelViewReact";
 
 type PromptLeverageWebviewMsg =
   | { type: "ready" }
@@ -20,7 +20,7 @@ export class PromptLeveragePanelTab {
     private readonly onDispose: () => void,
   ) {
     panel.webview.options = { enableScripts: true };
-    panel.webview.html = renderPromptLeverageHtml({ variant: "view" });
+    panel.webview.html = renderPromptLeverageHtml({ webview: panel.webview, extensionUri: context.extensionUri, variant: "view" });
     panel.iconPath = vscode.Uri.joinPath(context.extensionUri, "media", "icon.svg");
 
     panel.webview.onDidReceiveMessage((msg) => {

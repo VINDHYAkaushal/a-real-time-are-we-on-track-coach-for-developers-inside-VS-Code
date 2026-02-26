@@ -1,0 +1,12 @@
+{
+  "name": "smoke_buyable_extremes",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "clean": "node ./src/clean.mjs",
+    "stream:bg": "node ./src/stream-bg.mjs",
+    "show": "node ./src/show.mjs"
+  }
+}
+

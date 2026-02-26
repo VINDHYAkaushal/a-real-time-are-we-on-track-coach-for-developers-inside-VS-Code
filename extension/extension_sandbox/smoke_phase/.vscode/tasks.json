@@ -1,0 +1,35 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "SmokePhase: stream (agent)",
+      "type": "shell",
+      "command": "npm",
+      "args": ["run", "stream"],
+      "group": "build"
+    },
+    {
+      "label": "SmokePhase: bg-loop (disk edits)",
+      "type": "shell",
+      "command": "npm",
+      "args": ["run", "bg-loop"],
+      "group": "build"
+    },
+    {
+      "label": "SmokePhase: typecheck",
+      "type": "shell",
+      "command": "npm",
+      "args": ["run", "typecheck"],
+      "group": "test",
+      "problemMatcher": ["$tsc"]
+    },
+    {
+      "label": "SmokePhase: test (pass)",
+      "type": "shell",
+      "command": "npm",
+      "args": ["run", "test:pass"],
+      "group": "test"
+    }
+  ]
+}
+

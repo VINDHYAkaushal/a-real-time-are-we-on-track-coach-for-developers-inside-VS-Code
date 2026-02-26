@@ -1,0 +1,49 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "SmokeCheckpoint: stream (clean)",
+      "type": "shell",
+      "command": "npm",
+      "args": ["run", "stream:clean"],
+      "group": "build"
+    },
+    {
+      "label": "SmokeCheckpoint: break (introduce TS error)",
+      "type": "shell",
+      "command": "npm",
+      "args": ["run", "break"],
+      "group": "build"
+    },
+    {
+      "label": "SmokeCheckpoint: fix (remove TS error)",
+      "type": "shell",
+      "command": "npm",
+      "args": ["run", "fix"],
+      "group": "build"
+    },
+    {
+      "label": "SmokeCheckpoint: idle (wait 10s)",
+      "type": "shell",
+      "command": "npm",
+      "args": ["run", "idle"],
+      "group": "build"
+    },
+    {
+      "label": "SmokeCheckpoint: typecheck",
+      "type": "shell",
+      "command": "npm",
+      "args": ["run", "typecheck"],
+      "group": "test",
+      "problemMatcher": ["$tsc"]
+    },
+    {
+      "label": "SmokeCheckpoint: test (pass)",
+      "type": "shell",
+      "command": "npm",
+      "args": ["run", "test:pass"],
+      "group": "test"
+    }
+  ]
+}
+

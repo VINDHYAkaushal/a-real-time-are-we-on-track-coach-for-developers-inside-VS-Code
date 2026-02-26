@@ -1,0 +1,16 @@
+{
+  "name": "smoke_bg_precision",
+  "private": true,
+  "version": "0.0.0",
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "stream:editor": "node scripts/stream-editor.js",
+    "bg-loop": "node scripts/bg-loop.js",
+    "test:pass": "node scripts/test-pass.js"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.30",
+    "typescript": "^5.6.3"
+  }
+}
+
