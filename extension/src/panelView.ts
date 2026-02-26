@@ -349,7 +349,8 @@ export function renderPromptLeverageHtml(opts?: { variant?: "view" | "hud" }) {
         statTime.textContent = cur?.timeSpent || "—";
         statFiles.textContent = typeof cur?.filesModified === "number" ? String(cur.filesModified) : "—";
         statP.textContent = typeof cur?.progress === "number" ? (String(cur.progress) + "%") : "—";
-        statExtra.textContent = "Telemetry-only: token usage is captured via the DevPulse LLM gateway.";
+        // Filled in by renderState() so it can include mode/validation context.
+        if (!statExtra.textContent) statExtra.textContent = "—";
       }
 
       function renderState(state) {
@@ -357,6 +358,28 @@ export function renderPromptLeverageHtml(opts?: { variant?: "view" | "hud" }) {
         globalText.textContent = state.globalIntent || "—";
         if (state.globalIntent) globalText.textContent = state.globalIntent;
         if (state.localIntent && (!data.goals || !data.goals.length)) localText.textContent = state.localIntent;
+
+        // Validation status (provisional vs confirmed) + the current reason note.
+        const v = state && typeof state === "object" ? state.validation : null;
+        const kind = v && typeof v.kind === "string" ? v.kind : "none";
+        const ageMs = v && typeof v.ageMs === "number" ? v.ageMs : null;
+        const fmtAge = (ms) => {
+          if (typeof ms !== "number" || !Number.isFinite(ms) || ms < 0) return "";
+          const s = Math.floor(ms / 1000);
+          if (s < 60) return String(s) + "s ago";
+          const m = Math.floor(s / 60);
+          if (m < 60) return String(m) + "m ago";
+          const h = Math.floor(m / 60);
+          return String(h) + "h ago";
+        };
+        const vLabel =
+          kind === "tests_green" ? "confirmed (tests green)" :
+          kind === "validated" ? "confirmed (validated)" :
+          kind === "soft" ? "provisional (clean edits)" :
+          "unvalidated";
+        const note = typeof state.note === "string" ? state.note : "";
+        const age = ageMs !== null ? fmtAge(ageMs) : "";
+        statExtra.textContent = [vLabel, age, note].filter(Boolean).join(" · ");
 
         // Banner when drifting/looping
         const showBanner = state.mode === "Looping" || state.mode === "Drifting";

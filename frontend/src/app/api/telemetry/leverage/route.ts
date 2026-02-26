@@ -53,6 +53,27 @@ export async function GET(req: Request) {
   const limitRaw = url.searchParams.get("limit");
   const limit = Math.max(10, Math.min(500, Number(limitRaw ?? "180") || 180));
   const approx = url.searchParams.get("approx") === "1";
+  const sinceRaw = url.searchParams.get("since");
+  const sinceMs = sinceRaw ? new Date(sinceRaw).getTime() : null;
+  const waitMsRaw = url.searchParams.get("waitMs");
+  const waitMs = Math.max(0, Math.min(25_000, Number(waitMsRaw ?? "0") || 0));
+
+  const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+  // Long-poll: if caller provides `since`, hold the request until a newer snapshot exists or timeout.
+  if (typeof sinceMs === "number" && Number.isFinite(sinceMs) && waitMs > 0) {
+    const deadline = Date.now() + waitMs;
+    while (Date.now() < deadline) {
+      const latest = await prisma.intentEvent.findFirst({
+        where: { userId, type: "OPTIMIZER_STATE_SNAPSHOT" },
+        orderBy: { ts: "desc" },
+        select: { ts: true },
+      });
+      const latestMs = latest?.ts instanceof Date ? latest.ts.getTime() : null;
+      if (typeof latestMs === "number" && latestMs > sinceMs) break;
+      await sleep(1000);
+    }
+  }
 
   // Prefer "true" snapshots uploaded by the extension.
   const rows = await prisma.intentEvent.findMany({

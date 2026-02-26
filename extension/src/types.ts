@@ -27,6 +27,10 @@ export type OptimizerState = {
   iteration: number;
   rollingLeverage: number;
   pConverging: number; // 0..1, probability-like score
+  validation: {
+    kind: "tests_green" | "validated" | "soft" | "none";
+    ageMs: number | null;
+  };
   globalIntent: string | null;
   localIntent: string | null;
   similarity: number;

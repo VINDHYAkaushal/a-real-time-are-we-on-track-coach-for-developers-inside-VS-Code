@@ -48,6 +48,9 @@ export function activate(context: vscode.ExtensionContext) {
   // Emit convergence graph points only on stable "feedback" moments (stable sampling).
   let emitOptimizerSnapshot = false;
   let lastSnapshotSmoothedP: number | null = null;
+  let lastOptimizerSnapshotAtMs = 0;
+  let lastOptimizerSnapshotMode: SessionMode | null = null;
+  let lastOptimizerSnapshotValidation: OptimizerState["validation"]["kind"] | null = null;
 
   type LocalGoal = {
     name: string;
@@ -279,8 +282,30 @@ export function activate(context: vscode.ExtensionContext) {
   // Step gating to avoid diagnostics noise spamming iteration and resetting churn.
   const MIN_STEP_INTERVAL_MS = 1200;
   let lastStepAtMs = 0;
+  // "Live but not noisy" stepping: when an agent streams lots of edits, trigger an occasional
+  // forced step so the panel moves, but cap it with a cooldown.
+  const TEXT_BURST_CHURN_THRESHOLD = 450; // chars inserted+deleted since last step
+  const TEXT_BURST_COOLDOWN_MS = 4500; // at most one burst step every ~4.5s
+  const TEXT_MAX_LIVE_INTERVAL_MS = 6000; // ensure at least one step during continuous edits
+  let lastTextBurstAtMs = 0;
+  // Validation makes "greenfield building" high-confidence.
+  const VALIDATION_WINDOW_MS = 3 * 60 * 1000;
+  const CLEAN_VALIDATED_P_FLOOR = 0.6;
+  const CLEAN_TESTS_GREEN_P_FLOOR = 0.75;
+  let lastValidationOkAtMs: number | null = null;
+  let lastTestsGreenAtMs: number | null = null;
+  // "Soft" validation is an editor-only checkpoint: you made substantial changes while staying clean.
+  const SOFT_VALIDATION_WINDOW_MS = 90 * 1000;
+  const CLEAN_SOFT_VALIDATED_P_FLOOR = 0.58;
+  const SOFT_VALIDATION_CHURN_THRESHOLD = 900;
+  const SOFT_VALIDATION_MIN_GAP_MS = 30 * 1000;
+  let lastSoftValidationOkAtMs: number | null = null;
+  // Website snapshot cadence: rate-limit live snapshots during active editing.
+  const LIVE_SNAPSHOT_MIN_INTERVAL_MS = 8000;
   let pendingReason: string | null = null;
   let stepTimer: NodeJS.Timeout | null = null;
+  let stepTimerForce: NodeJS.Timeout | null = null;
+  let pendingForceReason: string | null = null;
   let lastDiagSignature: string | null = null;
   let lastDiagErrors: number | null = null;
   let lastDiagWarnings: number | null = null;
@@ -385,7 +410,16 @@ export function activate(context: vscode.ExtensionContext) {
     const latest = steps[steps.length - 1];
     const prev = steps.length >= 2 ? steps[steps.length - 2] : null;
 
+    const nowMs = Date.now();
     const churn = latest?.churn ?? 0;
+    const isClean = (latest?.errors ?? 0) === 0 && (latest?.warnings ?? 0) === 0;
+    const bestValidationAtMs = Math.max(lastValidationOkAtMs ?? 0, lastSoftValidationOkAtMs ?? 0) || null;
+    const msSinceValidation =
+      typeof bestValidationAtMs === "number" ? Math.max(0, nowMs - bestValidationAtMs) : Number.POSITIVE_INFINITY;
+    const validationStaleness =
+      msSinceValidation <= VALIDATION_WINDOW_MS
+        ? 0
+        : clamp01((msSinceValidation - VALIDATION_WINDOW_MS) / VALIDATION_WINDOW_MS);
 
     // progress: reduce issues, or make changes while staying clean.
     const prevIssues = prev ? prev.errors + 0.25 * prev.warnings : null;
@@ -404,7 +438,9 @@ export function activate(context: vscode.ExtensionContext) {
     })();
     const progress = Math.max(progressFromFixes, noRegressionBonus);
 
-    const cost = clamp01(churn / 80); // ~80 chars churn => full cost v0
+    // Staying clean while making changes is a meaningful (if provisional) signal in "auto-apply" workflows.
+    // Make churn less punitive when diagnostics are green so the meter doesn't pin low indefinitely.
+    const cost = isClean ? clamp01(churn / 220) : clamp01(churn / 80); // ~80 chars => full cost (errors); ~220 (clean)
     const leverage = cost > 0 ? progress / cost : progress > 0 ? 1 : 0;
 
     // similarity: how "stuck" the failure signature is across the recent window.
@@ -416,9 +452,12 @@ export function activate(context: vscode.ExtensionContext) {
       const max = Math.max(...counts.values());
       similarity = clamp01(max / sigs.length);
     }
+    // If diagnostics are clean, a repeated "e:0,w:0" signature is not "stuck".
+    if (isClean) similarity = 0;
 
     // low-leverage: progress flat with churn.
     const low =
+      !isClean &&
       tail.length >= 5 &&
       tail.slice(1).every((s, i) => {
         const p = tail[i];
@@ -437,25 +476,51 @@ export function activate(context: vscode.ExtensionContext) {
     } else if (low) {
       mode = "Drifting";
       note = "Progress is low relative to churn. Consider narrowing scope or validating earlier.";
+    } else if (isClean && validationStaleness > 0.45 && cost > 0.55) {
+      mode = "Drifting";
+      note = "Changes are accumulating without a recent validation (run typecheck/build/tests).";
     }
 
     const rollingLeverage = Number.isFinite(leverage) ? Math.max(0, Math.min(2, leverage)) : 0;
 
     // "Probability of converging" — 0..1 score.
     // Higher leverage increases it; high similarity (stuck signatures) decreases it.
-    const pConverging = clamp01(
+    let pConverging = clamp01(
       sigmoid(
         2.2 * (rollingLeverage - 0.55) + // main positive driver
           0.35 * (progress - 0.1) - // small extra lift when progress exists
           1.6 * similarity - // being stuck is bad
-          0.25 * cost, // expensive steps reduce confidence
+          0.25 * cost - // expensive steps reduce confidence
+          0.9 * validationStaleness, // if you're churning without validating, confidence should decay
       ),
     );
+
+    const testsFresh =
+      typeof lastTestsGreenAtMs === "number" && nowMs - lastTestsGreenAtMs <= VALIDATION_WINDOW_MS;
+    const validatedFresh =
+      typeof lastValidationOkAtMs === "number" && nowMs - lastValidationOkAtMs <= VALIDATION_WINDOW_MS;
+    const softFresh =
+      typeof lastSoftValidationOkAtMs === "number" && nowMs - lastSoftValidationOkAtMs <= SOFT_VALIDATION_WINDOW_MS;
+
+    // Keep greenfield building high-confidence after a recent checkpoint.
+    if (isClean) {
+      if (testsFresh) pConverging = Math.max(pConverging, CLEAN_TESTS_GREEN_P_FLOOR);
+      else if (validatedFresh) pConverging = Math.max(pConverging, CLEAN_VALIDATED_P_FLOOR);
+      else if (softFresh) pConverging = Math.max(pConverging, CLEAN_SOFT_VALIDATED_P_FLOOR);
+    }
+
+    const validation: OptimizerState["validation"] = (() => {
+      if (testsFresh) return { kind: "tests_green", ageMs: nowMs - lastTestsGreenAtMs! };
+      if (validatedFresh) return { kind: "validated", ageMs: nowMs - lastValidationOkAtMs! };
+      if (softFresh) return { kind: "soft", ageMs: nowMs - lastSoftValidationOkAtMs! };
+      return { kind: "none", ageMs: null };
+    })();
     return {
       mode,
       iteration: iterationSinceAcceptance,
       rollingLeverage,
       pConverging,
+      validation,
       globalIntent,
       localIntent,
       similarity,
@@ -467,7 +532,7 @@ export function activate(context: vscode.ExtensionContext) {
     };
   }
 
-  function publish() {
+  function publish(reason?: string) {
     const state = computeState();
     latestState = state;
     lastMode = state.mode;
@@ -478,6 +543,25 @@ export function activate(context: vscode.ExtensionContext) {
     panelTab?.postData(buildPanelData());
     hud?.postState(state);
 
+    // During real work (typing/auto-apply), keep the website chart feeling live by emitting
+    // rate-limited snapshots. Always emit if mode/validation changes.
+    const now = Date.now();
+    const activeReason =
+      reason === "text_changed" ||
+      reason === "file_saved" ||
+      reason === "diagnostics_changed" ||
+      reason === "active_editor_changed";
+    const modeChanged = lastOptimizerSnapshotMode !== null && lastOptimizerSnapshotMode !== state.mode;
+    const validationChanged =
+      lastOptimizerSnapshotValidation !== null && lastOptimizerSnapshotValidation !== state.validation.kind;
+    if (!emitOptimizerSnapshot) {
+      if (modeChanged || validationChanged) {
+        emitOptimizerSnapshot = true;
+      } else if (activeReason && now - lastOptimizerSnapshotAtMs >= LIVE_SNAPSHOT_MIN_INTERVAL_MS) {
+        emitOptimizerSnapshot = true;
+      }
+    }
+
     if (emitOptimizerSnapshot) {
       // Upload derived state so the website can graph convergence over time.
       // Smooth lightly across snapshots to reduce sawtooth.
@@ -486,6 +570,9 @@ export function activate(context: vscode.ExtensionContext) {
       const p = lastSnapshotSmoothedP === null ? p0 : alpha * p0 + (1 - alpha) * lastSnapshotSmoothedP;
       lastSnapshotSmoothedP = p;
       emitOptimizerSnapshot = false;
+      lastOptimizerSnapshotAtMs = now;
+      lastOptimizerSnapshotMode = state.mode;
+      lastOptimizerSnapshotValidation = state.validation.kind;
       push({
         ts: nowIso(),
         type: "OPTIMIZER_STATE_SNAPSHOT",
@@ -498,6 +585,7 @@ export function activate(context: vscode.ExtensionContext) {
           churn: Math.round(state.churn),
           progress: Number(state.progress.toFixed(4)),
           cost: Number(state.cost.toFixed(4)),
+          validation: state.validation.kind,
         },
       });
       // Ship the snapshot immediately so the dashboard can update without waiting for the periodic flush timer.
@@ -629,7 +717,19 @@ export function activate(context: vscode.ExtensionContext) {
       cur.progress = v;
       cur.leverageTrend = [...cur.leverageTrend, v].slice(-40);
     }
-    publish();
+
+    // Soft validation: if you made a substantial change chunk while staying clean,
+    // treat it as a provisional checkpoint so the meter doesn't punish "no-tests" workflows.
+    if (diag.errors === 0 && diag.warnings === 0 && churn >= SOFT_VALIDATION_CHURN_THRESHOLD) {
+      const okReason = reason === "text_changed" || reason === "file_saved";
+      const nowMs = Date.now();
+      const gapOk = lastSoftValidationOkAtMs === null || nowMs - lastSoftValidationOkAtMs >= SOFT_VALIDATION_MIN_GAP_MS;
+      if (okReason && gapOk) {
+        lastSoftValidationOkAtMs = nowMs;
+      }
+    }
+
+    publish(reason);
 
     // nudge events
     const ignored = typeof ignoredUntilTs === "number" && Date.now() < ignoredUntilTs;
@@ -698,20 +798,33 @@ export function activate(context: vscode.ExtensionContext) {
 
   // Trigger steps on key signals.
   function scheduleStep(reason: string, opts?: { force?: boolean }) {
-    pendingReason = reason;
     const force = opts?.force ?? false;
+    if (force) {
+      pendingForceReason = reason;
+      // Don't let continuous edits cancel the live tick; keep at most one force timer pending.
+      if (stepTimerForce) return;
+      stepTimerForce = setTimeout(() => {
+        const r = pendingForceReason ?? "scheduled";
+        pendingForceReason = null;
+        stepTimerForce = null;
+        void tryRunStep(true, r);
+      }, 150);
+      return;
+    }
+
+    pendingReason = reason;
     if (stepTimer) clearTimeout(stepTimer);
     // Typing should not make the panel feel "live"; use an idle debounce so we sample edits in chunks.
-    const delayMs =
-      force ? 150 :
-      reason === "text_changed" ? 3000 :
-      650;
-    stepTimer = setTimeout(() => void tryRunStep(force), delayMs);
+    const delayMs = reason === "text_changed" ? 1600 : 650;
+    stepTimer = setTimeout(() => {
+      const r = pendingReason ?? "scheduled";
+      pendingReason = null;
+      stepTimer = null;
+      void tryRunStep(false, r);
+    }, delayMs);
   }
 
-  async function tryRunStep(force: boolean) {
-    const reason = pendingReason ?? "scheduled";
-    pendingReason = null;
+  async function tryRunStep(force: boolean, reason: string) {
 
     const now = Date.now();
     const urgent =
@@ -722,7 +835,11 @@ export function activate(context: vscode.ExtensionContext) {
 
     if (!urgent && now - lastStepAtMs < MIN_STEP_INTERVAL_MS) {
       const wait = Math.max(0, MIN_STEP_INTERVAL_MS - (now - lastStepAtMs));
-      stepTimer = setTimeout(() => void tryRunStep(false), wait);
+      if (stepTimer) clearTimeout(stepTimer);
+      stepTimer = setTimeout(() => {
+        stepTimer = null;
+        void tryRunStep(false, reason);
+      }, wait);
       return;
     }
 
@@ -758,8 +875,22 @@ export function activate(context: vscode.ExtensionContext) {
         editorInsertedChars += typeof c.text === "string" ? c.text.length : 0;
         editorDeletedChars += typeof c.rangeLength === "number" ? c.rangeLength : 0;
       }
-      // Debounce typing: run a step after a short pause instead of on every keystroke.
-      scheduleStep("text_changed");
+      // Debounce typing: run a step after an idle pause, but trigger an occasional "burst" step
+      // during large / continuous edit streams (e.g. agent output) so the panel moves live.
+      const now = Date.now();
+      const churnNow = pendingChurnChars();
+      const canBurst = now - lastTextBurstAtMs >= TEXT_BURST_COOLDOWN_MS;
+      const tooLongSinceLastStep = now - lastStepAtMs >= TEXT_MAX_LIVE_INTERVAL_MS;
+      const burst =
+        churnNow >= TEXT_BURST_CHURN_THRESHOLD ||
+        (tooLongSinceLastStep && churnNow > 0);
+
+      if (burst && canBurst) {
+        lastTextBurstAtMs = now;
+        scheduleStep("text_changed", { force: true });
+      } else {
+        scheduleStep("text_changed");
+      }
     }),
   );
   context.subscriptions.push(
@@ -840,9 +971,13 @@ export function activate(context: vscode.ExtensionContext) {
         /type/i.test(name) ? "typecheck" :
         "other";
       push({ ts: nowIso(), type: "COMMAND_RAN", payload: { kind, name, exit_code: exitCode } });
+      if (exitCode === 0 && (kind === "test" || kind === "build" || kind === "lint" || kind === "typecheck")) {
+        lastValidationOkAtMs = Date.now();
+      }
       if (kind === "test" && exitCode === 0) {
         iterationSinceAcceptance = 0;
         push({ ts: nowIso(), type: "ACCEPTANCE_EVENT", payload: { kind: "tests_green" } });
+        lastTestsGreenAtMs = Date.now();
       }
       // A command finishing is a stable moment for graphing.
       emitOptimizerSnapshot = true;

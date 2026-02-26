@@ -55,32 +55,54 @@ export function LeverageChartClient(props: { variant?: "default" | "dashboard" }
   useEffect(() => {
     let alive = true;
     let timer: number | null = null;
+    let since: string | null = null;
+    let ctrl: AbortController | null = null;
 
-    async function tick() {
+    async function fetchOnce(params: { since?: string | null; waitMs?: number }) {
+      const sp = new URLSearchParams({ limit: "240", approx: "0" });
+      if (params.since) sp.set("since", params.since);
+      if (typeof params.waitMs === "number") sp.set("waitMs", String(params.waitMs));
+      const res = await fetch(`/api/telemetry/leverage?${sp.toString()}`, { cache: "no-store", signal: ctrl?.signal });
+      if (!res.ok) {
+        const text = await res.text().catch(() => "");
+        throw new Error(text || `HTTP ${res.status}`);
+      }
+      return (await res.json()) as Resp;
+    }
+
+    async function tickLongPoll() {
+      let hadError = false;
       try {
-        const res = await fetch("/api/telemetry/leverage?limit=240&approx=0", { cache: "no-store" });
-        if (!res.ok) {
-          const text = await res.text().catch(() => "");
-          throw new Error(text || `HTTP ${res.status}`);
-        }
-        const json = (await res.json()) as Resp;
+        ctrl = new AbortController();
+        const json = await fetchOnce({ since, waitMs: since ? 25_000 : 0 });
         if (!alive) return;
         setPoints(Array.isArray(json.points) ? json.points : []);
+        const pts = Array.isArray(json.points) ? json.points : [];
+        since = pts.length ? String(pts[pts.length - 1]!.ts) : since;
         setError(null);
       } catch (e) {
         if (!alive) return;
+        hadError = true;
         setError(e instanceof Error ? e.message : "Failed to load leverage");
       } finally {
         if (!alive) return;
         setLoading(false);
-        timer = window.setTimeout(tick, 750);
+        // If long-poll returns quickly (new point) or times out, immediately re-arm.
+        // On errors, back off slightly.
+        const backoff = hadError ? 1500 : 0;
+        timer = window.setTimeout(tickLongPoll, backoff);
       }
     }
 
-    void tick();
+    void tickLongPoll();
     return () => {
       alive = false;
       if (timer) window.clearTimeout(timer);
+      try {
+        ctrl?.abort();
+      } catch {
+        // ignore
+      }
     };
   }, []);
 
@@ -190,7 +212,7 @@ export function LeverageChartClient(props: { variant?: "default" | "dashboard" }
           </div>
           <h2 className="mt-2 text-lg font-bold tracking-tight">Convergence over time</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Probability snapshots uploaded by the extension (updates ~0.75s).
+            Probability snapshots uploaded by the extension (updates live).
           </p>
         </div>
 
