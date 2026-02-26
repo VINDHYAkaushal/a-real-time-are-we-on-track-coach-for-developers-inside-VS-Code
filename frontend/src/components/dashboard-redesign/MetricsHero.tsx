@@ -1,6 +1,6 @@
 "use client";
 
-import { DollarSign, RotateCcw, Clock, Flame } from "lucide-react";
+import { DollarSign, RotateCcw, Clock, Flame, Coins, PiggyBank } from "lucide-react";
 
 import { Sparkline } from "./Sparkline";
 
@@ -62,6 +62,10 @@ function fmtUsd(n: number | null) {
   return typeof n === "number" && Number.isFinite(n) ? `$${n.toFixed(2)}` : "—";
 }
 
+function fmtInt(n: number | null) {
+  return typeof n === "number" && Number.isFinite(n) ? Math.round(n).toLocaleString() : "—";
+}
+
 function pctChange(cur: number | null, base: number | null) {
   if (typeof cur !== "number" || typeof base !== "number" || !Number.isFinite(cur) || !Number.isFinite(base) || base === 0) return null;
   return ((cur - base) / base) * 100;
@@ -76,6 +80,14 @@ function sparkFrom(series: Array<number | null>) {
 export function MetricsHero(props: { timeRange: string; dash: DashboardResponse | null; error: string | null }) {
   const dash = props.dash;
   const summary = dash?.summary ?? null;
+
+  const tokensCur = summary?.tokens_total.current ?? null;
+  const tokensBase = summary?.tokens_total.baseline ?? null;
+  const tokensDeltaPct = pctChange(tokensCur, tokensBase);
+  const tokensSaved =
+    typeof tokensBase === "number" && typeof tokensCur === "number"
+      ? Math.max(0, tokensBase - tokensCur)
+      : null;
 
   const retryCur = summary?.retries_avg.current ?? null;
   const retryBase = summary?.retries_avg.baseline ?? null;
@@ -107,6 +119,28 @@ export function MetricsHero(props: { timeRange: string; dash: DashboardResponse 
           : `${costDeltaPct <= 0 ? "↓" : "↑"} ${Math.abs(costDeltaPct).toFixed(0)}% vs prev period`,
       trend: (costDeltaPct ?? 0) <= 0 ? ("down" as const) : ("up" as const),
       sparklineData: tokensSpark.length ? tokensSpark : [],
+    },
+    {
+      icon: <Coins className="w-5 h-5" />,
+      label: "Tokens (this period)",
+      value: fmtInt(tokensCur),
+      change:
+        tokensDeltaPct === null
+          ? "— vs prev period"
+          : `${tokensDeltaPct <= 0 ? "↓" : "↑"} ${Math.abs(tokensDeltaPct).toFixed(0)}% vs prev period`,
+      trend: (tokensDeltaPct ?? 0) <= 0 ? ("down" as const) : ("up" as const),
+      sparklineData: tokensSpark.length ? tokensSpark : [],
+    },
+    {
+      icon: <PiggyBank className="w-5 h-5" />,
+      label: "Tokens saved",
+      value: fmtInt(tokensSaved),
+      change:
+        typeof tokensSaved === "number"
+          ? "vs prev period"
+          : "—",
+      trend: "down" as const,
+      sparklineData: [],
     },
     {
       icon: <RotateCcw className="w-5 h-5" />,
@@ -165,7 +199,7 @@ export function MetricsHero(props: { timeRange: string; dash: DashboardResponse 
         </div>
       ) : null}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {metrics.map((metric, index) => (
           <MetricCard key={index} {...metric} />
         ))}
