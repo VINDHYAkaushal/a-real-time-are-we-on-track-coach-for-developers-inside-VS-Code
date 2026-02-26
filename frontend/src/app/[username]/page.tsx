@@ -8,6 +8,7 @@ import { getArchetype, getSkillMirror } from "@/lib/archetype";
 import { mockBuildScore, mockCalendar, mockRepos, mockSubScores } from "@/lib/identityMock";
 import { computeCognitiveInfraSignalsForLogin } from "@/lib/cognitiveInfra";
 import { StickyProfileNavShell } from "@/components/shells/StickyProfileNavShell";
+import { CognitiveInfraChartsClient } from "@/components/cognitive/CognitiveInfraChartsClient";
 
 export async function generateMetadata({ params }: { params: Promise<{ username: string }> }): Promise<Metadata> {
   const { username: raw } = await params;
@@ -810,6 +811,8 @@ export default async function ProfilePage({
                         </div>
                       </div>
                     </div>
+
+                    <CognitiveInfraChartsClient range="week" />
                   </div>
                 ) : (
                   <div className="rounded-xl border border-border/40 bg-background/20 p-5">
