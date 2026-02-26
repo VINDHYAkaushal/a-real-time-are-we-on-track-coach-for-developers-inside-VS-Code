@@ -1,0 +1,12 @@
+{
+  "name": "smoke_momentum_variance",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "stream:bg": "node ./src/stream-bg.mjs",
+    "clean": "node ./src/clean.mjs",
+    "show": "node ./src/show.mjs"
+  }
+}
+

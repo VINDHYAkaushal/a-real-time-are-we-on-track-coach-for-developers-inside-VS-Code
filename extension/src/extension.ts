@@ -33,6 +33,10 @@ function sigmoid(x: number) {
   return z / (1 + z);
 }
 
+function clamp(x: number, lo: number, hi: number) {
+  return Math.max(lo, Math.min(hi, x));
+}
+
 type Step = {
   ts: string;
   reason: string;
@@ -279,6 +283,14 @@ export function activate(context: vscode.ExtensionContext) {
   // Fallback churn computed from saved file contents (for editors that don't emit rangeLength reliably).
   let saveFallbackInsertedChars = 0;
   let saveFallbackDeletedChars = 0;
+  // Background diff churn (opt-in): tracked separately so we can model diff shape.
+  let bgInsertedChars = 0;
+  let bgDeletedChars = 0;
+  // Locality estimate from background diffs: 1 = localized change, 0 = diffuse rewrite.
+  let bgLocalityWeightedSum = 0;
+  let bgLocalityWeight = 0;
+  // Paths touched since the last step (editor/save/background). Used as a "diff breadth" proxy.
+  const touchedPathsSinceStep = new Set<string>();
   const lastSavedTextByUri = new Map<string, string>();
   // Background file diffing (opt-in): last-seen text by fsPath.
   const lastBgTextByPath = new Map<string, string>();
@@ -306,6 +318,8 @@ export function activate(context: vscode.ExtensionContext) {
   // Step gating to avoid diagnostics noise spamming iteration and resetting churn.
   const MIN_STEP_INTERVAL_MS = 1200;
   let lastStepAtMs = 0;
+  const PHASE_EXECUTING_WINDOW_MS = 7000;
+  const PHASE_CHECKPOINT_WINDOW_MS = 4500;
   // "Live but not noisy" stepping: when an agent streams lots of edits, trigger an occasional
   // forced step so the panel moves, but cap it with a cooldown.
   const TEXT_BURST_CHURN_THRESHOLD = 450; // chars inserted+deleted since last step
@@ -402,7 +416,18 @@ export function activate(context: vscode.ExtensionContext) {
       return text.length > BG_TEXT_CAP_CHARS ? text.slice(0, BG_TEXT_CAP_CHARS) : text;
     };
 
-    const onChanged = async (uri: vscode.Uri) => {
+    const recordBgDiff = (prevText: string, nextText: string) => {
+      const { inserted, removed, prefixLen, suffixLen } = approxChurn(prevText, nextText);
+      bgInsertedChars += inserted;
+      bgDeletedChars += removed;
+      const denom = Math.max(1, Math.max(prevText.length, nextText.length));
+      const locality01 = clamp01((prefixLen + suffixLen) / denom);
+      const w = Math.max(1, inserted + removed);
+      bgLocalityWeightedSum += locality01 * w;
+      bgLocalityWeight += w;
+    };
+
+    const onChanged = async (uri: vscode.Uri, kind: "create" | "change") => {
       const pRaw = uri?.fsPath ?? "";
       const p = normalizePath(pRaw);
       if (!p) return;
@@ -420,12 +445,13 @@ export function activate(context: vscode.ExtensionContext) {
       }
       if (next === null) return;
       const prev = lastBgTextByPath.get(p) ?? null;
-      if (prev !== null) {
-        const { inserted, removed } = approxChurn(prev, next);
-        saveFallbackInsertedChars += inserted;
-        saveFallbackDeletedChars += removed;
-      }
+      // Important: only treat "missing baseline" as real churn on CREATE.
+      // For CHANGE, if we don't have a baseline yet (watcher enabled mid-session),
+      // initialize baseline without inventing churn.
+      if (prev !== null) recordBgDiff(prev, next);
+      else if (kind === "create") recordBgDiff("", next);
       lastBgTextByPath.set(p, next);
+      touchedPathsSinceStep.add(p);
       scheduleBgStep();
     };
 
@@ -438,14 +464,16 @@ export function activate(context: vscode.ExtensionContext) {
       if (wasRecentlyEditedInEditor(p, nowMs)) return;
       const prev = lastBgTextByPath.get(p) ?? null;
       if (prev !== null) {
-        saveFallbackDeletedChars += prev.length;
+        // Deletions should count as churn and look "diffuse" (locality ~ 0).
+        recordBgDiff(prev, "");
         lastBgTextByPath.delete(p);
+        touchedPathsSinceStep.add(p);
         scheduleBgStep();
       }
     };
 
-    bgWatcher.onDidCreate((u) => void onChanged(u));
-    bgWatcher.onDidChange((u) => void onChanged(u));
+    bgWatcher.onDidCreate((u) => void onChanged(u, "create"));
+    bgWatcher.onDidChange((u) => void onChanged(u, "change"));
     bgWatcher.onDidDelete((u) => onDeleted(u));
   }
 
@@ -460,7 +488,9 @@ export function activate(context: vscode.ExtensionContext) {
       Math.max(0, editorInsertedChars) +
       Math.max(0, editorDeletedChars) +
       Math.max(0, saveFallbackInsertedChars) +
-      Math.max(0, saveFallbackDeletedChars)
+      Math.max(0, saveFallbackDeletedChars) +
+      Math.max(0, bgInsertedChars) +
+      Math.max(0, bgDeletedChars)
     );
   }
 
@@ -666,15 +696,39 @@ export function activate(context: vscode.ExtensionContext) {
       return { kind: "none", ageMs: null };
     })();
 
+    const evidenceLevel: OptimizerState["evidenceLevel"] =
+      validation.kind === "tests_green" ? "tests_green" : validation.kind === "validated" ? "validated" : "provisional";
+
+    const workPhase: OptimizerState["workPhase"] = (() => {
+      const sinceStep = nowMs - lastStepAtMs;
+      const checkpointReason = latestReason === "task_finished" || latestReason === "git_commit";
+      if (checkpointReason && sinceStep <= PHASE_CHECKPOINT_WINDOW_MS) return "checkpointing";
+      if (pendingChurnChars() > 0) return "executing";
+      if (sinceStep <= PHASE_EXECUTING_WINDOW_MS) return "executing";
+      return "idle";
+    })();
+
     const actionRecommendation: OptimizerState["actionRecommendation"] = (() => {
       if (mode === "Looping") return "checkpoint_now";
+      // If we have errors, prefer checkpointing earlier.
+      if (!isClean && mode === "Drifting") return "checkpoint_now";
+      if (!isClean && typeof pConverging === "number" && Number.isFinite(pConverging) && pConverging < 0.5) return "checkpoint_now";
+
+      // Clean + executing is usually constructive in agent mode; keep it provisional but don't nag.
+      if (isClean && workPhase === "executing" && evidenceLevel === "provisional") return "keep_coding";
+
+      // If clean but idle and we have no evidence, nudge for a checkpoint.
+      if (isClean && workPhase === "idle" && validation.kind === "none" && validationStaleness > 0.35) return "checkpoint_now";
+
       if (mode === "Drifting" && validation.kind === "none") return "checkpoint_now";
-      if (typeof pConverging === "number" && Number.isFinite(pConverging) && pConverging < 0.45) return "checkpoint_now";
+      if (typeof pConverging === "number" && Number.isFinite(pConverging) && pConverging < 0.4) return "checkpoint_now";
       return "keep_coding";
     })();
     return {
       mode,
       actionRecommendation,
+      workPhase,
+      evidenceLevel,
       iteration: iterationSinceAcceptance,
       rollingLeverage,
       pConverging,
@@ -791,21 +845,28 @@ export function activate(context: vscode.ExtensionContext) {
   }
 
   function snapshotEditorChurn() {
-    const inserted_chars = editorInsertedChars + saveFallbackInsertedChars;
-    const deleted_chars = editorDeletedChars + saveFallbackDeletedChars;
+    const inserted_chars = editorInsertedChars + saveFallbackInsertedChars + bgInsertedChars;
+    const deleted_chars = editorDeletedChars + saveFallbackDeletedChars + bgDeletedChars;
     const churn = Math.max(0, inserted_chars) + Math.max(0, deleted_chars);
+    const filesTouched = touchedPathsSinceStep.size;
+    const bgLocality01 = bgLocalityWeight > 0 ? clamp01(bgLocalityWeightedSum / bgLocalityWeight) : 1;
     editorInsertedChars = 0;
     editorDeletedChars = 0;
     saveFallbackInsertedChars = 0;
     saveFallbackDeletedChars = 0;
+    bgInsertedChars = 0;
+    bgDeletedChars = 0;
+    bgLocalityWeightedSum = 0;
+    bgLocalityWeight = 0;
+    touchedPathsSinceStep.clear();
 
     push({
       ts: nowIso(),
       type: "EDITOR_CHURN_SNAPSHOT",
-      payload: { inserted_chars, deleted_chars, churn_chars: churn },
+      payload: { inserted_chars, deleted_chars, churn_chars: churn, files_touched: filesTouched, bg_locality01: bgLocality01 },
     });
 
-    return { churn };
+    return { churn, inserted_chars, deleted_chars, filesTouched, bgLocality01 };
   }
 
   async function snapshotGitDiff() {
@@ -886,7 +947,43 @@ export function activate(context: vscode.ExtensionContext) {
       const p = typeof state.pConverging === "number" ? state.pConverging : 0;
       const v = Math.round(Math.max(0, Math.min(100, p * 100)));
       cur.progress = v;
-      cur.leverageTrend = [...cur.leverageTrend, v].slice(-40);
+
+      // Momentum sparkline: "buyable" variance should correlate with diff shape,
+      // and it should not drift when idle (no churn).
+      const filesTouched = typeof (editor as any).filesTouched === "number" ? (editor as any).filesTouched : 0;
+      if (churn > 0 || filesTouched > 0) {
+        const isClean = (diag.errors ?? 0) === 0 && (diag.warnings ?? 0) === 0;
+        const base = isClean ? 0.50 : 0.22;
+        const lev01 = clamp01((state.rollingLeverage ?? 0) / 0.75); // 0..1 (typical useful range)
+        const cost01 = clamp01(state.cost ?? 0);
+        const staleness01 = clamp01(state.validation?.ageMs ? (state.validation.ageMs / (3 * 60 * 1000)) : 1);
+        const churn01 = clamp01(Math.log1p(Math.max(0, churn)) / Math.log1p(2400));
+        const ins = typeof editor.inserted_chars === "number" ? Math.max(0, editor.inserted_chars) : 0;
+        const del = typeof editor.deleted_chars === "number" ? Math.max(0, editor.deleted_chars) : 0;
+        const total = Math.max(1, ins + del);
+        const balance01 = 1 - Math.min(1, Math.abs(ins - del) / total); // 1 = balanced, 0 = one-sided
+        const files01 = clamp01(Math.log1p(Math.max(0, filesTouched)) / Math.log1p(6));
+        const bgLocality01 = typeof (editor as any).bgLocality01 === "number" ? clamp01((editor as any).bgLocality01) : 1;
+        const diffuse01 = 1 - bgLocality01;
+
+        const mom01 = clamp01(
+          base +
+            0.18 * (lev01 - 0.5) -
+            0.08 * (cost01 - 0.5) -
+            0.14 * staleness01 +
+            0.18 * (churn01 - 0.35) +
+            0.10 * (balance01 - 0.5) +
+            0.10 * (files01 - 0.25) +
+            0.08 * (diffuse01 - 0.2) +
+            (isClean ? 0.07 : 0),
+        );
+        // Contrast curve: stretch mid-band differences for visible bar-to-bar variation.
+        const center = 0.58;
+        const contrasted01 = clamp01(center + (mom01 - center) * 1.75);
+        // Keep more resolution so small step-to-step changes remain visible.
+        const mom = Math.round(clamp(contrasted01 * 1000, 0, 1000)) / 10;
+        cur.leverageTrend = [...cur.leverageTrend, mom].slice(-40);
+      }
     }
 
     publish(reason);
@@ -1035,6 +1132,7 @@ export function activate(context: vscode.ExtensionContext) {
         const uri = e.document?.uri;
         const fsPath = uri?.scheme === "file" ? normalizePath(uri.fsPath) : null;
         if (fsPath) lastEditorChangeAtMsByPath.set(fsPath, Date.now());
+        if (fsPath) touchedPathsSinceStep.add(fsPath);
       } catch {
         // ignore
       }
@@ -1089,7 +1187,7 @@ export function activate(context: vscode.ExtensionContext) {
 
     const removed = Math.max(0, prev.length - i - j);
     const inserted = Math.max(0, next.length - i - j);
-    return { removed, inserted, churn: removed + inserted };
+    return { removed, inserted, churn: removed + inserted, prefixLen: i, suffixLen: j };
   };
 
   context.subscriptions.push(
@@ -1103,6 +1201,7 @@ export function activate(context: vscode.ExtensionContext) {
           cur.touchedFiles.add(path);
           cur.filesModified = Math.max(cur.filesModified, cur.touchedFiles.size);
         }
+        if (path) touchedPathsSinceStep.add(normalizePath(path));
       } catch {
         // ignore
       }

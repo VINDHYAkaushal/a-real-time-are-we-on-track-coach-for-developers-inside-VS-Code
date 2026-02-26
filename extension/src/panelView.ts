@@ -187,7 +187,10 @@ export function renderPromptLeverageHtml(opts?: { variant?: "view" | "hud" }) {
           <div class="hdrRight">
             <div class="status">
               <div id="statusDot" class="dot"></div>
-              <span id="statusText">building</span>
+              <div style="display:flex; flex-direction:column; line-height:1.05">
+                <span id="statusText">building</span>
+                <span id="statusSub" class="mini" style="margin-top:3px; color: rgba(255,255,255,0.7)">—</span>
+              </div>
             </div>
             <button id="collapseBtn" class="collapseBtn" title="Collapse">▼</button>
           </div>
@@ -230,7 +233,7 @@ export function renderPromptLeverageHtml(opts?: { variant?: "view" | "hud" }) {
               </div>
 
               <div style="margin-top:14px">
-                <div class="k">Leverage Trend</div>
+                <div class="k">Momentum</div>
                 <div id="spark" class="spark"></div>
                 <div class="sparkLbl"><span>7 steps ago</span><span>now</span></div>
               </div>
@@ -261,6 +264,7 @@ export function renderPromptLeverageHtml(opts?: { variant?: "view" | "hud" }) {
       const $ = (id) => document.getElementById(id);
       const statusDot = $("statusDot");
       const statusText = $("statusText");
+      const statusSub = $("statusSub");
       const globalText = $("globalText");
       const globalBar = $("globalBar");
       const globalPct = $("globalPct");
@@ -393,6 +397,19 @@ export function renderPromptLeverageHtml(opts?: { variant?: "view" | "hud" }) {
         const note = typeof state.note === "string" ? state.note : "";
         const age = ageMs !== null ? fmtAge(ageMs) : "";
         statExtra.textContent = [vLabel, age, note].filter(Boolean).join(" · ");
+
+        // Phase + evidence axes (shown in the header)
+        const phase = state && typeof state === "object" ? state.workPhase : null;
+        const phaseStr =
+          phase === "checkpointing" ? "checkpointing" :
+          phase === "idle" ? "idle" :
+          "executing";
+        const evidence = state && typeof state === "object" ? state.evidenceLevel : null;
+        const evidenceStr =
+          evidence === "tests_green" ? "confirmed (tests)" :
+          evidence === "validated" ? "confirmed" :
+          "provisional";
+        if (statusSub) statusSub.textContent = phaseStr + " · " + evidenceStr;
 
         // Background tracking toggle (opt-in)
         const bgOn = !!(state && typeof state === "object" && state.backgroundTrackingEnabled);

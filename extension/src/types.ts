@@ -25,6 +25,8 @@ export type TelemetryEvent = {
 export type OptimizerState = {
   mode: SessionMode;
   actionRecommendation: "keep_coding" | "checkpoint_now";
+  workPhase: "executing" | "idle" | "checkpointing";
+  evidenceLevel: "provisional" | "validated" | "tests_green";
   iteration: number;
   rollingLeverage: number;
   pConverging: number; // 0..1, probability-like score
