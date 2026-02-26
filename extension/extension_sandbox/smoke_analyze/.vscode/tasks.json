@@ -1,0 +1,27 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "SmokeAnalyze: validate",
+      "type": "shell",
+      "command": "npm",
+      "args": ["run", "validate"],
+      "group": "test",
+      "problemMatcher": ["$tsc"]
+    },
+    {
+      "label": "SmokeAnalyze: test (pass)",
+      "type": "shell",
+      "command": "npm",
+      "args": ["run", "test:pass"],
+      "group": "test"
+    },
+    {
+      "label": "SmokeAnalyze: bg edit (deterministic)",
+      "type": "shell",
+      "command": "npm",
+      "args": ["run", "bg:edit"]
+    }
+  ]
+}
+

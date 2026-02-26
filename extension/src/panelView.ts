@@ -6,6 +6,7 @@ type PromptLeverageWebviewMsg =
   | { type: "setIntent"; scope: "global" | "local"; text: string }
   | { type: "insert"; text: string }
   | { type: "ignore" }
+  | { type: "toggleBackground" }
   | { type: "collapse" };
 
 export function renderPromptLeverageHtml(opts?: { variant?: "view" | "hud" }) {
@@ -223,6 +224,11 @@ export function renderPromptLeverageHtml(opts?: { variant?: "view" | "hud" }) {
               <div class="bar" style="height:6px"><div id="localBar"></div></div>
               <div id="localPct" class="sub">—</div>
 
+              <div class="row" style="margin-top:10px">
+                <span class="mini">Background tracking</span>
+                <button id="bgBtn" class="btn outline" type="button" style="padding:6px 8px; border-radius:10px">Enable</button>
+              </div>
+
               <div style="margin-top:14px">
                 <div class="k">Leverage Trend</div>
                 <div id="spark" class="spark"></div>
@@ -240,7 +246,7 @@ export function renderPromptLeverageHtml(opts?: { variant?: "view" | "hud" }) {
 
           <!-- Intervention -->
           <div id="banner" class="banner" style="display:none">
-            <div class="txt">⚠ Low leverage detected. You may be looping.</div>
+            <div class="txt">⚠ Checkpoint now. Pause edits and validate or narrow scope.</div>
             <div class="row" style="justify-content:flex-start; gap:8px">
               <button id="investigateBtn" class="btn outline" type="button">Investigate</button>
               <button id="dismissBtn" class="btn ghost" type="button">Dismiss</button>
@@ -272,6 +278,7 @@ export function renderPromptLeverageHtml(opts?: { variant?: "view" | "hud" }) {
       const statTime = $("statTime");
       const statFiles = $("statFiles");
       const statP = $("statP");
+      const bgBtn = $("bgBtn");
       const statExtra = $("statExtra");
       const banner = $("banner");
       const investigateBtn = $("investigateBtn");
@@ -287,7 +294,7 @@ export function renderPromptLeverageHtml(opts?: { variant?: "view" | "hud" }) {
       function setMode(mode) {
         const m = String(mode || "");
         statusDot.className = "dot" + (m === "Looping" ? " looping" : m === "Drifting" ? " drifting" : "");
-        statusText.textContent = m === "OnTrack" ? "building" : m.toLowerCase();
+        // statusText is now driven by action recommendation (keep coding / checkpoint now).
       }
 
       function clamp01(x) { x = Number(x); if (!Number.isFinite(x)) return 0; return Math.max(0, Math.min(1, x)); }
@@ -359,6 +366,12 @@ export function renderPromptLeverageHtml(opts?: { variant?: "view" | "hud" }) {
         if (state.globalIntent) globalText.textContent = state.globalIntent;
         if (state.localIntent && (!data.goals || !data.goals.length)) localText.textContent = state.localIntent;
 
+        // Primary guidance
+        const rec = state && typeof state === "object" ? state.actionRecommendation : null;
+        const recStr = typeof rec === "string" ? rec : "keep_coding";
+        const keep = recStr !== "checkpoint_now";
+        statusText.textContent = keep ? "keep coding" : "checkpoint now";
+
         // Validation status (provisional vs confirmed) + the current reason note.
         const v = state && typeof state === "object" ? state.validation : null;
         const kind = v && typeof v.kind === "string" ? v.kind : "none";
@@ -381,8 +394,15 @@ export function renderPromptLeverageHtml(opts?: { variant?: "view" | "hud" }) {
         const age = ageMs !== null ? fmtAge(ageMs) : "";
         statExtra.textContent = [vLabel, age, note].filter(Boolean).join(" · ");
 
-        // Banner when drifting/looping
-        const showBanner = state.mode === "Looping" || state.mode === "Drifting";
+        // Background tracking toggle (opt-in)
+        const bgOn = !!(state && typeof state === "object" && state.backgroundTrackingEnabled);
+        if (bgBtn) {
+          bgBtn.textContent = bgOn ? "Disable" : "Enable";
+          bgBtn.title = bgOn ? "Disable background change tracking" : "Enable background change tracking";
+        }
+
+        // Banner when we recommend a checkpoint
+        const showBanner = !keep;
         banner.style.display = showBanner ? "block" : "none";
       }
 
@@ -442,6 +462,10 @@ export function renderPromptLeverageHtml(opts?: { variant?: "view" | "hud" }) {
         if (typeof next === "string") vscode.postMessage({ type: "setIntent", scope: "local", text: next });
       });
 
+      bgBtn?.addEventListener("click", () => {
+        vscode.postMessage({ type: "toggleBackground" });
+      });
+
       vscode.postMessage({ type: "ready" });
     </script>
   </body>
@@ -495,6 +519,9 @@ export class PromptLeverageViewProvider implements vscode.WebviewViewProvider {
       }
       if (type === "ignore") {
         vscode.commands.executeCommand("promptLeverage.ignoreNudge");
+      }
+      if (type === "toggleBackground") {
+        vscode.commands.executeCommand("promptLeverage.toggleBackgroundTracking");
       }
       if (type === "collapse") {
         vscode.commands.executeCommand("workbench.action.closeActiveEditor");

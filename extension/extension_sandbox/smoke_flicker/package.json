@@ -1,0 +1,16 @@
+{
+  "name": "prompt-leverage-smoke-flicker",
+  "private": true,
+  "version": "0.0.0",
+  "type": "commonjs",
+  "scripts": {
+    "flicker": "node scripts/flicker.js",
+    "validate": "tsc -p tsconfig.json --noEmit",
+    "test:pass": "node scripts/test-pass.js"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.30",
+    "typescript": "^5.6.3"
+  }
+}
+

@@ -1,0 +1,35 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "SmokeRealtime: dev (watch)",
+      "type": "shell",
+      "command": "npm",
+      "args": ["run", "dev:watch"],
+      "isBackground": true,
+      "problemMatcher": ["$tsc-watch"]
+    },
+    {
+      "label": "SmokeRealtime: validate",
+      "type": "shell",
+      "command": "npm",
+      "args": ["run", "validate"],
+      "group": "test",
+      "problemMatcher": ["$tsc"]
+    },
+    {
+      "label": "SmokeRealtime: test (pass)",
+      "type": "shell",
+      "command": "npm",
+      "args": ["run", "test:pass"],
+      "group": "test"
+    },
+    {
+      "label": "SmokeRealtime: bg loop (disk edits)",
+      "type": "shell",
+      "command": "npm",
+      "args": ["run", "bg:loop"]
+    }
+  ]
+}
+

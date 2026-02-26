@@ -33,6 +33,10 @@
       {
         "command": "promptLeverage.ignoreNudge",
         "title": "Prompt Leverage: Ignore Nudge"
+      },
+      {
+        "command": "promptLeverage.toggleBackgroundTracking",
+        "title": "Prompt Leverage: Toggle Background Tracking"
       }
     ],
     "configuration": {
@@ -52,6 +56,12 @@
           "type": "number",
           "default": 5000,
           "description": "How often to flush buffered telemetry events."
+        },
+        "promptLeverage.backgroundTrackingEnabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Opt-in: track file changes outside the active editor (local diffing only; never uploads code).",
+          "scope": "resource"
         }
       }
     },

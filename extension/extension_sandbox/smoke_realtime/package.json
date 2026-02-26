@@ -1,0 +1,17 @@
+{
+  "name": "prompt-leverage-smoke-realtime",
+  "private": true,
+  "version": "0.0.0",
+  "type": "commonjs",
+  "scripts": {
+    "dev:watch": "tsc -p tsconfig.json --watch --preserveWatchOutput",
+    "validate": "tsc -p tsconfig.json --noEmit",
+    "test:pass": "node scripts/test-pass.js",
+    "bg:loop": "node scripts/bg-loop.js"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.30",
+    "typescript": "^5.6.3"
+  }
+}
+

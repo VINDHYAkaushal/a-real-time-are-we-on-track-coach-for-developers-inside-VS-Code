@@ -1,0 +1,54 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "SmokeFlicker: diagnostics flicker",
+      "type": "shell",
+      "command": "npm",
+      "args": ["run", "flicker"]
+    },
+    {
+      "label": "SmokeFlicker: validate",
+      "type": "shell",
+      "command": "npm",
+      "args": ["run", "validate"],
+      "group": "test",
+      "problemMatcher": ["$tsc"]
+    },
+    {
+      "label": "SmokeFlicker: test (pass)",
+      "type": "shell",
+      "command": "npm",
+      "args": ["run", "test:pass"],
+      "group": "test"
+    }
+  ]
+}
+
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "SmokeFlicker: diagnostics flicker",
+      "type": "shell",
+      "command": "npm",
+      "args": ["run", "flicker"]
+    },
+    {
+      "label": "SmokeFlicker: validate",
+      "type": "shell",
+      "command": "npm",
+      "args": ["run", "validate"],
+      "group": "test",
+      "problemMatcher": ["$tsc"]
+    },
+    {
+      "label": "SmokeFlicker: test (pass)",
+      "type": "shell",
+      "command": "npm",
+      "args": ["run", "test:pass"],
+      "group": "test"
+    }
+  ]
+}
+

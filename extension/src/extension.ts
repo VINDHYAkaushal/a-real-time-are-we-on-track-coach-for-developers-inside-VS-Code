@@ -35,6 +35,7 @@ function sigmoid(x: number) {
 
 type Step = {
   ts: string;
+  reason: string;
   errors: number;
   warnings: number;
   churn: number;
@@ -42,6 +43,7 @@ type Step = {
 };
 
 export function activate(context: vscode.ExtensionContext) {
+  const cfg = () => vscode.workspace.getConfiguration("promptLeverage");
   let latestState: OptimizerState | null = null;
   let globalIntent: string | null = (context.globalState.get("promptLeverage.globalIntent") as string | undefined) ?? null;
   let localIntent: string | null = (context.globalState.get("promptLeverage.localIntent") as string | undefined) ?? null;
@@ -278,6 +280,28 @@ export function activate(context: vscode.ExtensionContext) {
   let saveFallbackInsertedChars = 0;
   let saveFallbackDeletedChars = 0;
   const lastSavedTextByUri = new Map<string, string>();
+  // Background file diffing (opt-in): last-seen text by fsPath.
+  const lastBgTextByPath = new Map<string, string>();
+  // Anti-double-count: suppress fs watcher churn immediately after editor events on the same file.
+  const lastEditorChangeAtMsByPath = new Map<string, number>();
+  const BG_TEXT_CAP_CHARS = 200_000;
+  const BG_DEBOUNCE_MS = 1600;
+  const BG_EDITOR_SUPPRESS_MS = 2000;
+  const BG_IGNORE_DIRS = [
+    "/node_modules/",
+    "/.git/",
+    "/.next/",
+    "/dist/",
+    "/build/",
+    "/out/",
+    "/coverage/",
+    "/.turbo/",
+    "/.vercel/",
+  ];
+  const BG_IGNORE_BASENAMES = new Set(["package-lock.json", "pnpm-lock.yaml", "yarn.lock"]);
+  let bgWatcher: vscode.FileSystemWatcher | null = null;
+  let bgDebounceTimer: NodeJS.Timeout | null = null;
+  let bgEnabled = (cfg().get<boolean>("backgroundTrackingEnabled") ?? false) === true;
 
   // Step gating to avoid diagnostics noise spamming iteration and resetting churn.
   const MIN_STEP_INTERVAL_MS = 1200;
@@ -296,7 +320,7 @@ export function activate(context: vscode.ExtensionContext) {
   let lastTestsGreenAtMs: number | null = null;
   // "Soft" validation is an editor-only checkpoint: you made substantial changes while staying clean.
   const SOFT_VALIDATION_WINDOW_MS = 90 * 1000;
-  const CLEAN_SOFT_VALIDATED_P_FLOOR = 0.58;
+  const CLEAN_SOFT_VALIDATED_P_FLOOR = 0.55;
   const SOFT_VALIDATION_CHURN_THRESHOLD = 900;
   const SOFT_VALIDATION_MIN_GAP_MS = 30 * 1000;
   let lastSoftValidationOkAtMs: number | null = null;
@@ -309,6 +333,127 @@ export function activate(context: vscode.ExtensionContext) {
   let lastDiagSignature: string | null = null;
   let lastDiagErrors: number | null = null;
   let lastDiagWarnings: number | null = null;
+
+  function normalizePath(p: string) {
+    return String(p ?? "").replace(/\\/g, "/");
+  }
+
+  function isBgIgnoredPath(p: string) {
+    const s = normalizePath(p);
+    const lower = s.toLowerCase();
+    for (const dir of BG_IGNORE_DIRS) {
+      if (lower.includes(dir)) return true;
+    }
+    const base = lower.split("/").pop() ?? "";
+    if (BG_IGNORE_BASENAMES.has(base)) return true;
+    return false;
+  }
+
+  function isOpenInEditor(fsPath: string) {
+    try {
+      const p = normalizePath(fsPath);
+      return vscode.workspace.textDocuments.some((d) => normalizePath(d.uri.fsPath) === p);
+    } catch {
+      return false;
+    }
+  }
+
+  function wasRecentlyEditedInEditor(fsPath: string, nowMs: number) {
+    const p = normalizePath(fsPath);
+    const t = lastEditorChangeAtMsByPath.get(p) ?? null;
+    return typeof t === "number" && nowMs - t < BG_EDITOR_SUPPRESS_MS;
+  }
+
+  function stopBgWatcher() {
+    try {
+      bgWatcher?.dispose();
+    } catch {
+      // ignore
+    }
+    bgWatcher = null;
+    if (bgDebounceTimer) clearTimeout(bgDebounceTimer);
+    bgDebounceTimer = null;
+  }
+
+  function startBgWatcher() {
+    if (!bgEnabled) return;
+    if (!vscode.workspace.workspaceFolders?.length) return;
+    if (bgWatcher) return;
+
+    bgWatcher = vscode.workspace.createFileSystemWatcher("**/*", false, false, false);
+    context.subscriptions.push(bgWatcher);
+
+    const scheduleBgStep = () => {
+      if (bgDebounceTimer) clearTimeout(bgDebounceTimer);
+      bgDebounceTimer = setTimeout(() => {
+        bgDebounceTimer = null;
+        scheduleStep("fs_changed", { force: true });
+      }, BG_DEBOUNCE_MS);
+    };
+
+    const decoder = new TextDecoder("utf-8");
+    const readTextCapped = async (uri: vscode.Uri) => {
+      const bytes = await vscode.workspace.fs.readFile(uri);
+      // Skip binary-ish files.
+      for (let i = 0; i < Math.min(bytes.length, 8192); i++) {
+        if (bytes[i] === 0) return null;
+      }
+      const text = decoder.decode(bytes);
+      return text.length > BG_TEXT_CAP_CHARS ? text.slice(0, BG_TEXT_CAP_CHARS) : text;
+    };
+
+    const onChanged = async (uri: vscode.Uri) => {
+      const pRaw = uri?.fsPath ?? "";
+      const p = normalizePath(pRaw);
+      if (!p) return;
+      if (isBgIgnoredPath(p)) return;
+      const nowMs = Date.now();
+      // If VS Code just told us about a real editor change, suppress background churn for a bit
+      // to avoid double-counting (formatters/save hooks can also touch disk).
+      if (wasRecentlyEditedInEditor(p, nowMs)) return;
+
+      let next: string | null = null;
+      try {
+        next = await readTextCapped(uri);
+      } catch {
+        return;
+      }
+      if (next === null) return;
+      const prev = lastBgTextByPath.get(p) ?? null;
+      if (prev !== null) {
+        const { inserted, removed } = approxChurn(prev, next);
+        saveFallbackInsertedChars += inserted;
+        saveFallbackDeletedChars += removed;
+      }
+      lastBgTextByPath.set(p, next);
+      scheduleBgStep();
+    };
+
+    const onDeleted = (uri: vscode.Uri) => {
+      const pRaw = uri?.fsPath ?? "";
+      const p = normalizePath(pRaw);
+      if (!p) return;
+      if (isBgIgnoredPath(p)) return;
+      const nowMs = Date.now();
+      if (wasRecentlyEditedInEditor(p, nowMs)) return;
+      const prev = lastBgTextByPath.get(p) ?? null;
+      if (prev !== null) {
+        saveFallbackDeletedChars += prev.length;
+        lastBgTextByPath.delete(p);
+        scheduleBgStep();
+      }
+    };
+
+    bgWatcher.onDidCreate((u) => void onChanged(u));
+    bgWatcher.onDidChange((u) => void onChanged(u));
+    bgWatcher.onDidDelete((u) => onDeleted(u));
+  }
+
+  function refreshBgWatcher() {
+    bgEnabled = (cfg().get<boolean>("backgroundTrackingEnabled") ?? false) === true;
+    stopBgWatcher();
+    startBgWatcher();
+  }
 
   function pendingChurnChars() {
     return (
@@ -412,14 +557,18 @@ export function activate(context: vscode.ExtensionContext) {
 
     const nowMs = Date.now();
     const churn = latest?.churn ?? 0;
+    const latestReason = latest?.reason ?? "unknown";
     const isClean = (latest?.errors ?? 0) === 0 && (latest?.warnings ?? 0) === 0;
     const bestValidationAtMs = Math.max(lastValidationOkAtMs ?? 0, lastSoftValidationOkAtMs ?? 0) || null;
     const msSinceValidation =
       typeof bestValidationAtMs === "number" ? Math.max(0, nowMs - bestValidationAtMs) : Number.POSITIVE_INFINITY;
-    const validationStaleness =
+    let validationStaleness =
       msSinceValidation <= VALIDATION_WINDOW_MS
         ? 0
         : clamp01((msSinceValidation - VALIDATION_WINDOW_MS) / VALIDATION_WINDOW_MS);
+    // If we are actively receiving background edit signals while clean, treat it as "still building"
+    // rather than decaying purely due to lack of explicit validation.
+    if (isClean && latestReason === "fs_changed") validationStaleness = Math.min(validationStaleness, 0.15);
 
     // progress: reduce issues, or make changes while staying clean.
     const prevIssues = prev ? prev.errors + 0.25 * prev.warnings : null;
@@ -440,7 +589,8 @@ export function activate(context: vscode.ExtensionContext) {
 
     // Staying clean while making changes is a meaningful (if provisional) signal in "auto-apply" workflows.
     // Make churn less punitive when diagnostics are green so the meter doesn't pin low indefinitely.
-    const cost = isClean ? clamp01(churn / 220) : clamp01(churn / 80); // ~80 chars => full cost (errors); ~220 (clean)
+    const cleanScale = latestReason === "fs_changed" ? 700 : 220;
+    const cost = isClean ? clamp01(churn / cleanScale) : clamp01(churn / 80); // background churn is less punitive
     const leverage = cost > 0 ? progress / cost : progress > 0 ? 1 : 0;
 
     // similarity: how "stuck" the failure signature is across the recent window.
@@ -476,7 +626,7 @@ export function activate(context: vscode.ExtensionContext) {
     } else if (low) {
       mode = "Drifting";
       note = "Progress is low relative to churn. Consider narrowing scope or validating earlier.";
-    } else if (isClean && validationStaleness > 0.45 && cost > 0.55) {
+    } else if (isClean && latestReason !== "fs_changed" && validationStaleness > 0.45 && cost > 0.55) {
       mode = "Drifting";
       note = "Changes are accumulating without a recent validation (run typecheck/build/tests).";
     }
@@ -515,8 +665,16 @@ export function activate(context: vscode.ExtensionContext) {
       if (softFresh) return { kind: "soft", ageMs: nowMs - lastSoftValidationOkAtMs! };
       return { kind: "none", ageMs: null };
     })();
+
+    const actionRecommendation: OptimizerState["actionRecommendation"] = (() => {
+      if (mode === "Looping") return "checkpoint_now";
+      if (mode === "Drifting" && validation.kind === "none") return "checkpoint_now";
+      if (typeof pConverging === "number" && Number.isFinite(pConverging) && pConverging < 0.45) return "checkpoint_now";
+      return "keep_coding";
+    })();
     return {
       mode,
+      actionRecommendation,
       iteration: iterationSinceAcceptance,
       rollingLeverage,
       pConverging,
@@ -529,6 +687,7 @@ export function activate(context: vscode.ExtensionContext) {
       cost,
       note,
       trajectory,
+      backgroundTrackingEnabled: bgEnabled,
     };
   }
 
@@ -549,6 +708,7 @@ export function activate(context: vscode.ExtensionContext) {
     const activeReason =
       reason === "text_changed" ||
       reason === "file_saved" ||
+      reason === "fs_changed" ||
       reason === "diagnostics_changed" ||
       reason === "active_editor_changed";
     const modeChanged = lastOptimizerSnapshotMode !== null && lastOptimizerSnapshotMode !== state.mode;
@@ -700,7 +860,7 @@ export function activate(context: vscode.ExtensionContext) {
     // Optional extra context when inside a git repo (not used for scoring).
     void snapshotGitDiff();
     const signature = diag.signature;
-    steps.push({ ts: nowIso(), errors: diag.errors, warnings: diag.warnings, churn, signature });
+    steps.push({ ts: nowIso(), reason, errors: diag.errors, warnings: diag.warnings, churn, signature });
     iterationSinceAcceptance += 1;
 
     lastDiagSignature = signature;
@@ -710,7 +870,7 @@ export function activate(context: vscode.ExtensionContext) {
     // Soft validation: if you made a substantial change chunk while staying clean,
     // treat it as a provisional checkpoint so the meter doesn't punish "no-tests" workflows.
     if (diag.errors === 0 && diag.warnings === 0 && churn >= SOFT_VALIDATION_CHURN_THRESHOLD) {
-      const okReason = reason === "text_changed" || reason === "file_saved";
+      const okReason = reason === "text_changed" || reason === "file_saved" || reason === "fs_changed";
       const nowMs = Date.now();
       const gapOk = lastSoftValidationOkAtMs === null || nowMs - lastSoftValidationOkAtMs >= SOFT_VALIDATION_MIN_GAP_MS;
       if (okReason && gapOk) {
@@ -735,7 +895,7 @@ export function activate(context: vscode.ExtensionContext) {
     const ignored = typeof ignoredUntilTs === "number" && Date.now() < ignoredUntilTs;
     if (!ignored && state.mode === "Looping" && lastMode !== "Looping") {
       push({ ts: nowIso(), type: "NUDGE_SHOWN", payload: { kind: "LOOP_WARNING", reason } });
-      vscode.window.showWarningMessage("Prompt Leverage: Looping detected — low progress across last 5 steps.", "Ignore").then((choice) => {
+      vscode.window.showWarningMessage("Prompt Leverage: Checkpoint now — low progress across last 5 steps.", "Ignore").then((choice) => {
         if (choice === "Ignore") {
           ignoredUntilTs = Date.now() + 10 * 60 * 1000; // snooze 10 min
           push({ ts: nowIso(), type: "NUDGE_DISMISSED", payload: { kind: "LOOP_WARNING" } });
@@ -870,6 +1030,14 @@ export function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(
     vscode.workspace.onDidChangeTextDocument((e) => {
       if (!e?.contentChanges?.length) return;
+      // Mark this file as "recently edited in editor" so background fs watcher doesn't double-count.
+      try {
+        const uri = e.document?.uri;
+        const fsPath = uri?.scheme === "file" ? normalizePath(uri.fsPath) : null;
+        if (fsPath) lastEditorChangeAtMsByPath.set(fsPath, Date.now());
+      } catch {
+        // ignore
+      }
       for (const c of e.contentChanges) {
         // inserted text length (chars). deleted chars are provided as rangeLength.
         editorInsertedChars += typeof c.text === "string" ? c.text.length : 0;
@@ -960,6 +1128,17 @@ export function activate(context: vscode.ExtensionContext) {
     }),
   );
 
+  // Background watcher (opt-in)
+  refreshBgWatcher();
+  context.subscriptions.push(
+    vscode.workspace.onDidChangeConfiguration((e) => {
+      if (e.affectsConfiguration("promptLeverage.backgroundTrackingEnabled")) {
+        refreshBgWatcher();
+        publish();
+      }
+    }),
+  );
+
   context.subscriptions.push(
     vscode.tasks.onDidEndTaskProcess((e) => {
       const name = e.execution.task.name ?? "";
@@ -1009,6 +1188,16 @@ export function activate(context: vscode.ExtensionContext) {
         void flushNow();
         vscode.window.showInformationMessage("Prompt Leverage: token saved.");
       }
+    }),
+  );
+
+  context.subscriptions.push(
+    vscode.commands.registerCommand("promptLeverage.toggleBackgroundTracking", async () => {
+      const cur = (cfg().get<boolean>("backgroundTrackingEnabled") ?? false) === true;
+      await cfg().update("backgroundTrackingEnabled", !cur, vscode.ConfigurationTarget.Workspace);
+      refreshBgWatcher();
+      publish();
+      vscode.window.showInformationMessage(`Prompt Leverage: background tracking ${!cur ? "enabled" : "disabled"}.`);
     }),
   );
 

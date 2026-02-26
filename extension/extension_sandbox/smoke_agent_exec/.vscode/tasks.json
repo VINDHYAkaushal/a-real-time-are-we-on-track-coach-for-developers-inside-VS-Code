@@ -1,0 +1,27 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "SmokeAgentExec: stream edits (disk)",
+      "type": "shell",
+      "command": "npm",
+      "args": ["run", "stream"]
+    },
+    {
+      "label": "SmokeAgentExec: validate",
+      "type": "shell",
+      "command": "npm",
+      "args": ["run", "validate"],
+      "group": "test",
+      "problemMatcher": ["$tsc"]
+    },
+    {
+      "label": "SmokeAgentExec: test (pass)",
+      "type": "shell",
+      "command": "npm",
+      "args": ["run", "test:pass"],
+      "group": "test"
+    }
+  ]
+}
+

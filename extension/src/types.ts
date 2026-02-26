@@ -24,6 +24,7 @@ export type TelemetryEvent = {
 
 export type OptimizerState = {
   mode: SessionMode;
+  actionRecommendation: "keep_coding" | "checkpoint_now";
   iteration: number;
   rollingLeverage: number;
   pConverging: number; // 0..1, probability-like score
@@ -39,5 +40,6 @@ export type OptimizerState = {
   cost: number; // 0..1 (normalized churn)
   note: string;
   trajectory: Array<{ step: number; p: number; mode: SessionMode }>;
+  backgroundTrackingEnabled: boolean;
 };
 
