@@ -707,17 +707,6 @@ export function activate(context: vscode.ExtensionContext) {
     lastDiagErrors = diag.errors;
     lastDiagWarnings = diag.warnings;
 
-    // trajectory point
-    const state = computeState();
-    trajectory = [...trajectory, { step: trajectory.length + 1, p: state.pConverging, mode: state.mode }].slice(-40);
-    const cur = localGoals[currentGoalIndex] ?? null;
-    if (cur) {
-      const p = typeof state.pConverging === "number" ? state.pConverging : 0;
-      const v = Math.round(Math.max(0, Math.min(100, p * 100)));
-      cur.progress = v;
-      cur.leverageTrend = [...cur.leverageTrend, v].slice(-40);
-    }
-
     // Soft validation: if you made a substantial change chunk while staying clean,
     // treat it as a provisional checkpoint so the meter doesn't punish "no-tests" workflows.
     if (diag.errors === 0 && diag.warnings === 0 && churn >= SOFT_VALIDATION_CHURN_THRESHOLD) {
@@ -727,6 +716,17 @@ export function activate(context: vscode.ExtensionContext) {
       if (okReason && gapOk) {
         lastSoftValidationOkAtMs = nowMs;
       }
+    }
+
+    // trajectory point (compute AFTER soft validation so the displayed bars match the floor)
+    const state = computeState();
+    trajectory = [...trajectory, { step: trajectory.length + 1, p: state.pConverging, mode: state.mode }].slice(-40);
+    const cur = localGoals[currentGoalIndex] ?? null;
+    if (cur) {
+      const p = typeof state.pConverging === "number" ? state.pConverging : 0;
+      const v = Math.round(Math.max(0, Math.min(100, p * 100)));
+      cur.progress = v;
+      cur.leverageTrend = [...cur.leverageTrend, v].slice(-40);
     }
 
     publish(reason);
