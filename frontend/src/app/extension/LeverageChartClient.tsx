@@ -11,7 +11,7 @@ type Point = {
   iteration?: number;
 };
 
-type Resp = { ok: true; points: Point[] };
+type Resp = { ok: true; points: Point[]; range?: { start: string; end: string; windowMs: number } };
 
 function timeAgo(iso: string | null) {
   if (!iso) return "never";
@@ -37,10 +37,36 @@ function clamp01(x: number) {
   return Math.max(0, Math.min(1, x));
 }
 
+function rangeToWindowMs(range: string) {
+  const h = 60 * 60 * 1000;
+  const d = 24 * h;
+  if (range === "6h") return 6 * h;
+  if (range === "24h") return 24 * h;
+  if (range === "7d") return 7 * d;
+  if (range === "30d") return 30 * d;
+  return 3650 * d;
+}
+
+function fmtShortTime(ms: number) {
+  const d = new Date(ms);
+  // "2:34 PM" / "14:34" depending on locale
+  return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+function fmtAxisLabel(ms: number, windowMs: number) {
+  const d = new Date(ms);
+  const day = 24 * 60 * 60 * 1000;
+  if (windowMs <= day) return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  if (windowMs <= 7 * day) return d.toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" });
+  return d.toLocaleDateString([], { month: "short", day: "numeric" });
+}
+
 export function LeverageChartClient(props: { variant?: "default" | "dashboard" } = {}) {
   const [points, setPoints] = useState<Point[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [range, setRange] = useState<"6h" | "24h" | "7d" | "30d" | "all">("24h");
+  const [domain, setDomain] = useState<{ startMs: number; endMs: number; windowMs: number } | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -60,6 +86,7 @@ export function LeverageChartClient(props: { variant?: "default" | "dashboard" }
 
     async function fetchOnce(params: { since?: string | null; waitMs?: number }) {
       const sp = new URLSearchParams({ limit: "240", approx: "0" });
+      sp.set("range", range);
       if (params.since) sp.set("since", params.since);
       if (typeof params.waitMs === "number") sp.set("waitMs", String(params.waitMs));
       const res = await fetch(`/api/telemetry/leverage?${sp.toString()}`, { cache: "no-store", signal: ctrl?.signal });
@@ -77,6 +104,15 @@ export function LeverageChartClient(props: { variant?: "default" | "dashboard" }
         const json = await fetchOnce({ since, waitMs: since ? 25_000 : 0 });
         if (!alive) return;
         setPoints(Array.isArray(json.points) ? json.points : []);
+        if (json.range?.start && json.range?.end && typeof json.range.windowMs === "number") {
+          const s = new Date(json.range.start).getTime();
+          const e = new Date(json.range.end).getTime();
+          if (Number.isFinite(s) && Number.isFinite(e) && e >= s) {
+            setDomain({ startMs: s, endMs: e, windowMs: Math.max(1, e - s) });
+          }
+        } else {
+          setDomain(null);
+        }
         const pts = Array.isArray(json.points) ? json.points : [];
         since = pts.length ? String(pts[pts.length - 1]!.ts) : since;
         setError(null);
@@ -104,7 +140,7 @@ export function LeverageChartClient(props: { variant?: "default" | "dashboard" }
         // ignore
       }
     };
-  }, []);
+  }, [range]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -125,7 +161,6 @@ export function LeverageChartClient(props: { variant?: "default" | "dashboard" }
 
     if (!points.length) return;
 
-    const vals = points.map((p) => clamp01(p.rollingLeverage));
     const maxY = 1;
     const minY = 0;
 
@@ -137,7 +172,31 @@ export function LeverageChartClient(props: { variant?: "default" | "dashboard" }
     const w = cssW - padL - padR;
     const h = cssH - padT - padB;
 
-    const x = (i: number) => padL + (i / Math.max(1, points.length - 1)) * w;
+    const nowMs = Date.now();
+    const fallbackWinMs =
+      range === "all"
+        ? (points.length ? Math.max(60_000, nowMs - new Date(points[0]!.ts).getTime()) : 24 * 60 * 60 * 1000)
+        : rangeToWindowMs(range);
+    const hardStartMs = domain?.startMs ?? (nowMs - fallbackWinMs);
+    const hardEndMs = domain?.endMs ?? nowMs;
+    const hardWinMs = domain?.windowMs ?? Math.max(1, hardEndMs - hardStartMs);
+
+    // Fill width for each range by auto-fitting to the actual data extent (within the range).
+    // If you only have recent snapshots, a fixed 7d/30d window would visually "cluster" on the right.
+    const tsVals = points
+      .map((p) => new Date(p.ts).getTime())
+      .filter((t) => Number.isFinite(t)) as number[];
+    const dataMinMs = tsVals.length ? Math.min(...tsVals) : hardStartMs;
+    const dataMaxMs = tsVals.length ? Math.max(...tsVals) : hardEndMs;
+
+    const rawSpan = Math.max(1, dataMaxMs - dataMinMs);
+    const padMs = Math.min(30 * 60 * 1000, Math.max(15 * 1000, Math.floor(rawSpan * 0.06)));
+
+    const startMs = Math.max(hardStartMs, dataMinMs - padMs);
+    const endMs = Math.min(hardEndMs, dataMaxMs + padMs);
+    const span = Math.max(1, endMs - startMs);
+
+    const x = (tsMs: number) => padL + (Math.max(0, Math.min(1, (tsMs - startMs) / span))) * w;
     const y = (v: number) => padT + (1 - (v - minY) / Math.max(0.0001, maxY - minY)) * h;
 
     // Grid + y ticks.
@@ -161,9 +220,9 @@ export function LeverageChartClient(props: { variant?: "default" | "dashboard" }
     ctx.fillStyle = "rgba(255,255,255,0.62)";
     ctx.textBaseline = "alphabetic";
     ctx.fillText("P(converge)", padL, 12);
-    ctx.fillText("older", padL, cssH - 8);
+    ctx.fillText(fmtAxisLabel(startMs, hardWinMs), padL, cssH - 8);
     ctx.textAlign = "right";
-    ctx.fillText("now", cssW - padR, cssH - 8);
+    ctx.fillText(fmtAxisLabel(endMs, hardWinMs), cssW - padR, cssH - 8);
     ctx.textAlign = "left";
 
     // Line.
@@ -171,7 +230,8 @@ export function LeverageChartClient(props: { variant?: "default" | "dashboard" }
     ctx.lineWidth = 3;
     ctx.beginPath();
     points.forEach((p, i) => {
-      const px = x(i);
+      const tsMs = new Date(p.ts).getTime();
+      const px = x(Number.isFinite(tsMs) ? tsMs : startMs);
       const py = y(clamp01(p.rollingLeverage));
       if (i === 0) ctx.moveTo(px, py);
       else ctx.lineTo(px, py);
@@ -179,15 +239,16 @@ export function LeverageChartClient(props: { variant?: "default" | "dashboard" }
     ctx.stroke();
 
     // Points.
-    points.forEach((p, i) => {
-      const px = x(i);
+    points.forEach((p) => {
+      const tsMs = new Date(p.ts).getTime();
+      const px = x(Number.isFinite(tsMs) ? tsMs : startMs);
       const py = y(clamp01(p.rollingLeverage));
       ctx.fillStyle = modeColor(p.mode);
       ctx.beginPath();
       ctx.arc(px, py, 4.5, 0, Math.PI * 2);
       ctx.fill();
     });
-  }, [points]);
+  }, [points, range, domain]);
 
   const variant = props.variant ?? "default";
   const outerClass =
@@ -217,6 +278,26 @@ export function LeverageChartClient(props: { variant?: "default" | "dashboard" }
         </div>
 
         <div className="flex flex-col items-end gap-1">
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {(["6h", "24h", "7d", "30d", "all"] as const).map((r) => {
+              const active = range === r;
+              return (
+                <button
+                  key={r}
+                  type="button"
+                  onClick={() => setRange(r)}
+                  className={
+                    "rounded-full border px-2.5 py-1 font-mono text-[10px] transition " +
+                    (active
+                      ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-200"
+                      : "border-border/40 bg-background/20 text-muted-foreground hover:border-border/70 hover:text-foreground")
+                  }
+                >
+                  {r}
+                </button>
+              );
+            })}
+          </div>
           <div className="font-mono text-xs text-muted-foreground">
             now:{" "}
             <span className="text-foreground">{last ? `${Math.round(clamp01(last.rollingLeverage) * 100)}%` : "—"}</span>{" "}

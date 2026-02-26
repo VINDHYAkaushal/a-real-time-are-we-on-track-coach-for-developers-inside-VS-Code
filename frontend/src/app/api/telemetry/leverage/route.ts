@@ -43,6 +43,40 @@ function sigmoid(x: number) {
   return z / (1 + z);
 }
 
+function parseRangeToWindowMs(rangeRaw: string | null) {
+  const s = String(rangeRaw ?? "").trim().toLowerCase();
+  const h = 60 * 60 * 1000;
+  const d = 24 * h;
+  if (s === "6h") return 6 * h;
+  if (s === "24h" || s === "1d") return 24 * h;
+  if (s === "7d" || s === "1w" || s === "week") return 7 * d;
+  if (s === "30d" || s === "1m" || s === "month") return 30 * d;
+  if (s === "all") return null;
+  // default: 24h
+  return 24 * h;
+}
+
+function downsampleToBuckets(snaps: Snap[], startMs: number, endMs: number, maxPoints: number) {
+  if (!snaps.length) return snaps;
+  const windowMs = Math.max(1, endMs - startMs);
+  const target = Math.max(10, Math.min(500, maxPoints));
+  const bucketMs = Math.max(1000, Math.floor(windowMs / target));
+  const buckets = new Map<number, Snap>();
+
+  for (const s of snaps) {
+    const tsMs = new Date(s.ts).getTime();
+    if (!Number.isFinite(tsMs)) continue;
+    const idx = Math.max(0, Math.floor((tsMs - startMs) / bucketMs));
+    // Keep last snap per bucket (iterating in ascending time means overwrite is safe).
+    buckets.set(idx, s);
+  }
+
+  return [...buckets.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([, v]) => v)
+    .slice(-target);
+}
+
 export async function GET(req: Request) {
   const session = await getServerSession(authOptions);
   const login = session?.githubLogin ?? null;
@@ -52,6 +86,29 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   const limitRaw = url.searchParams.get("limit");
   const limit = Math.max(10, Math.min(500, Number(limitRaw ?? "180") || 180));
+  const range = url.searchParams.get("range");
+  const endMs = Date.now();
+  const parsedWindowMs = parseRangeToWindowMs(range);
+  let windowMs: number;
+  let startMs: number;
+  let startTs: Date;
+
+  if (parsedWindowMs === null) {
+    // "all" means: show the full data extent (oldest snapshot → now) so the chart fills the width.
+    const earliest = await prisma.intentEvent.findFirst({
+      where: { userId, type: "OPTIMIZER_STATE_SNAPSHOT" },
+      orderBy: { ts: "asc" },
+      select: { ts: true },
+    });
+    const earliestMs = earliest?.ts instanceof Date ? earliest.ts.getTime() : null;
+    startMs = typeof earliestMs === "number" && Number.isFinite(earliestMs) ? earliestMs : endMs - 24 * 60 * 60 * 1000;
+    startTs = new Date(startMs);
+    windowMs = Math.max(1, endMs - startMs);
+  } else {
+    windowMs = parsedWindowMs;
+    startMs = endMs - windowMs;
+    startTs = new Date(startMs);
+  }
   const approx = url.searchParams.get("approx") === "1";
   const sinceRaw = url.searchParams.get("since");
   const sinceMs = sinceRaw ? new Date(sinceRaw).getTime() : null;
@@ -65,7 +122,7 @@ export async function GET(req: Request) {
     const deadline = Date.now() + waitMs;
     while (Date.now() < deadline) {
       const latest = await prisma.intentEvent.findFirst({
-        where: { userId, type: "OPTIMIZER_STATE_SNAPSHOT" },
+        where: { userId, type: "OPTIMIZER_STATE_SNAPSHOT", ts: { gte: startTs } },
         orderBy: { ts: "desc" },
         select: { ts: true },
       });
@@ -77,9 +134,9 @@ export async function GET(req: Request) {
 
   // Prefer "true" snapshots uploaded by the extension.
   const rows = await prisma.intentEvent.findMany({
-    where: { userId, type: "OPTIMIZER_STATE_SNAPSHOT" },
-    orderBy: { ts: "desc" },
-    take: limit,
+    where: { userId, type: "OPTIMIZER_STATE_SNAPSHOT", ts: { gte: startTs } },
+    orderBy: { ts: "asc" },
+    take: Math.min(50_000, Math.max(limit * 50, 5000)),
     select: { ts: true, payload: true },
   });
 
@@ -106,7 +163,7 @@ export async function GET(req: Request) {
   // from raw telemetry so the chart still populates.
   if (snaps.length === 0 && approx) {
     const evRows = await prisma.intentEvent.findMany({
-      where: { userId, type: { in: ["DIAGNOSTICS_SNAPSHOT", "EDITOR_CHURN_SNAPSHOT", "ACCEPTANCE_EVENT"] } },
+      where: { userId, ts: { gte: startTs }, type: { in: ["DIAGNOSTICS_SNAPSHOT", "EDITOR_CHURN_SNAPSHOT", "ACCEPTANCE_EVENT"] } },
       orderBy: { ts: "asc" },
       take: Math.min(2500, limit * 20),
       select: { ts: true, type: true, payload: true },
@@ -170,14 +227,14 @@ export async function GET(req: Request) {
     }
   }
 
-  snaps.reverse(); // oldest -> newest
   // Normalize to probability for graphing. Keep legacy rollingLeverage in payload for debugging.
-  const points = snaps.slice(-limit).map((s) => ({
+  const normalized = snaps.map((s) => ({
     ...s,
     rollingLeverage: s.pConverging ?? clamp01(sigmoid(2.2 * (s.rollingLeverage - 0.55))),
   }));
+  const points = downsampleToBuckets(normalized, startMs, endMs, limit);
 
-  return new Response(JSON.stringify({ ok: true, points }), {
+  return new Response(JSON.stringify({ ok: true, points, range: { start: new Date(startMs).toISOString(), end: new Date(endMs).toISOString(), windowMs } }), {
     status: 200,
     headers: {
       "Content-Type": "application/json",
