@@ -19,7 +19,7 @@ export type PromptLeveragePanelModel = {
   convergence: number; // 0..100
   actionRecommendation: 'checkpoint_now' | null;
   momentumMicro: number[]; // last N values, 0..100
-  trajectoryData: Array<{ p: number; mode: ModeType }>;
+  trajectoryData: Array<{ p: number; pRaw?: number; mode: ModeType }>;
   drivers: DriverTile[];
   stats: {
     filesTouchedRecent: number | null;
@@ -116,22 +116,45 @@ export function PromptLeveragePanel(props: PromptLeveragePanelProps) {
   const getModeColor = () => {
     switch (mode) {
       case 'on-track':
-        return 'bg-emerald-500 text-emerald-500';
+        return 'bg-emerald-500/15 text-emerald-200';
       case 'drifting':
-        return 'bg-emerald-500 text-emerald-500';
+        return 'bg-amber-500/15 text-amber-200';
       case 'thrashing':
-        return 'bg-emerald-500 text-emerald-500';
+        return 'bg-red-500/15 text-red-200';
     }
   };
 
   const getModeBorderColor = () => {
     switch (mode) {
       case 'on-track':
-        return 'border-emerald-500/40';
+        return 'border-emerald-500/30';
       case 'drifting':
-        return 'border-emerald-500/40';
+        return 'border-amber-500/30';
       case 'thrashing':
-        return 'border-emerald-500/40';
+        return 'border-red-500/30';
+    }
+  };
+
+  const direction = useMemo(() => {
+    const pts = Array.isArray(trajectoryData) ? trajectoryData : [];
+    if (pts.length < 2) return { kind: 'plateau' as const, label: 'Plateauing', delta: 0 };
+    const n = Math.min(6, pts.length);
+    const start = pts[pts.length - n].pRaw ?? pts[pts.length - n].p ?? 0;
+    const end = pts[pts.length - 1].pRaw ?? pts[pts.length - 1].p ?? 0;
+    const delta = end - start;
+    if (delta >= 0.04) return { kind: 'up' as const, label: 'Converging', delta };
+    if (delta <= -0.04) return { kind: 'down' as const, label: 'Diverging', delta };
+    return { kind: 'plateau' as const, label: 'Plateauing', delta };
+  }, [trajectoryData]);
+
+  const directionPill = () => {
+    switch (direction.kind) {
+      case 'up':
+        return { cls: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200', icon: <TrendingUp className="w-3 h-3 text-emerald-400" /> };
+      case 'down':
+        return { cls: 'border-red-500/30 bg-red-500/10 text-red-200', icon: <TrendingDown className="w-3 h-3 text-red-400" /> };
+      default:
+        return { cls: 'border-zinc-700 bg-zinc-900/40 text-zinc-300', icon: <Minus className="w-3 h-3 text-zinc-500" /> };
     }
   };
 
@@ -206,13 +229,13 @@ export function PromptLeveragePanel(props: PromptLeveragePanelProps) {
           </button>
         </div>
         
-        <div className="flex items-center justify-between mb-1.5">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mb-1.5">
+          <div className="flex items-center gap-2 min-w-0">
             <span className="text-[9px] text-zinc-600 uppercase tracking-wider">Status:</span>
-            <span className="text-[9px] text-zinc-300 uppercase tracking-wider">{status}</span>
+            <span className="text-[9px] text-zinc-300 uppercase tracking-wider whitespace-nowrap">{status}</span>
           </div>
           
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-shrink-0 ml-auto">
             {/* Thrashing Indicator - Orange Exclamation Icon */}
             {mode === 'thrashing' && (
               <div 
@@ -223,7 +246,7 @@ export function PromptLeveragePanel(props: PromptLeveragePanelProps) {
               </div>
             )}
             
-            <div className={`px-2 py-0.5 border rounded text-[9px] uppercase tracking-wider ${getModeColor()} ${getModeBorderColor()} bg-opacity-20`}>
+            <div className={`px-1.5 py-0.5 border rounded text-[8px] uppercase tracking-wider whitespace-nowrap ${getModeColor()} ${getModeBorderColor()}`}>
               {getModeLabel()}
             </div>
           </div>
@@ -273,7 +296,7 @@ export function PromptLeveragePanel(props: PromptLeveragePanelProps) {
       </div>
 
       <div className="flex-1 overflow-y-auto">{activeTab === 'metrics' ? (
-          <>
+          <div className="flex min-h-full flex-col">
             {/* Momentum (hero) */}
             <div className="px-2 py-2 border-b border-zinc-800/50">
               {/* Large horizontal meter with glow */}
@@ -303,7 +326,7 @@ export function PromptLeveragePanel(props: PromptLeveragePanelProps) {
               {/* Momentum Graph - last 2 minutes (kept, compact) */}
               <div>
                 <div className="text-[8px] text-zinc-600 uppercase tracking-wider mb-1">Momentum (last 2 min)</div>
-                <div className="flex items-end gap-0.5 h-7 bg-zinc-900/30 rounded p-1">
+                <div className="flex items-end gap-0.5 h-10 bg-zinc-900/30 rounded p-1">
                   {momentumMicro.map((value, idx) => (
                     <div key={idx} className="flex-1 relative" style={{ height: '100%' }}>
                       <div
@@ -352,16 +375,23 @@ export function PromptLeveragePanel(props: PromptLeveragePanelProps) {
                 <HelpCircle className="w-3 h-3 text-zinc-600 group-hover:text-emerald-500 transition-colors" />
               </div>
 
-              <div className="flex items-end gap-0.5 h-8 bg-zinc-900/30 rounded p-1">
+              <div className="flex items-end gap-0.5 h-12 bg-zinc-900/30 rounded p-1">
                 {trajectoryData.map((point, idx) => {
                   const isRecent = idx >= trajectoryData.length - 2;
+                  const p = typeof point.p === 'number' ? point.p : 0;
                   return (
                     <div key={idx} className="flex-1 relative group" style={{ height: '100%' }}>
                       <div
                         className={`absolute bottom-0 left-0 right-0 rounded-t transition-all ${
-                          point.p > 0.65 ? 'bg-emerald-500/40' : point.p > 0.5 ? 'bg-amber-500/40' : 'bg-red-500/40'
+                          p >= 0.75
+                            ? 'bg-emerald-500/45'
+                            : p >= 0.6
+                              ? 'bg-teal-500/45'
+                              : p >= 0.45
+                                ? 'bg-amber-500/45'
+                                : 'bg-red-500/45'
                         } ${isRecent ? 'animate-pulse' : ''}`}
-                        style={{ height: `${point.p * 100}%` }}
+                        style={{ height: `${p * 100}%` }}
                       />
                     </div>
                   );
@@ -374,49 +404,38 @@ export function PromptLeveragePanel(props: PromptLeveragePanelProps) {
               </div>
             </div>
 
-            {/* Intervention Zone (kept, compact) */}
-            {actionRecommendation === 'checkpoint_now' && (
-              <div className="mx-2 my-2 px-2 py-2 bg-gradient-to-br from-emerald-500/10 to-red-500/5 border border-emerald-500/30 rounded">
-                <div className="flex items-start gap-2 mb-1.5">
-                  <AlertTriangle className="w-3.5 h-3.5 text-emerald-400 mt-0.5 flex-shrink-0" />
-                  <div className="text-[10px] text-emerald-300">
-                    {mode === 'thrashing' ? "You're looping." : "You're drifting."}
-                  </div>
-                </div>
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between text-[9px]">
-                    <span className="text-zinc-500">Files touched</span>
-                    <span className="text-zinc-300 font-mono">
-                      {filesTouchedRecent ?? '—'} / {filesTouchedSession ?? '—'} <span className="text-zinc-600 ml-1">(2m / session)</span>
+            {/* Direction + checkpoint hint (always visible, compact) */}
+            <div className="px-2 py-1.5 border-b border-zinc-800/50 flex items-center justify-between">
+              <div className="flex items-center gap-2 text-[9px] text-zinc-500">
+                <span className="uppercase tracking-wider">Direction</span>
+                {(() => {
+                  const pill = directionPill();
+                  return (
+                    <span className={`inline-flex items-center gap-1 px-2 py-0.5 border rounded ${pill.cls}`}>
+                      {pill.icon}
+                      <span className="uppercase tracking-wider text-[9px]">{direction.label}</span>
                     </span>
-                  </div>
-                  <div className="flex items-center justify-between text-[9px]">
-                    <span className="text-zinc-500">Churn</span>
-                    <span className="text-zinc-300 font-mono">
-                      {churnLastStep ?? '—'} / {churnLast2Min ?? '—'} <span className="text-zinc-600 ml-1">(step / 2m)</span>
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-[9px]">
-                    <span className="text-zinc-500">Validation</span>
-                    <span className="text-zinc-300 font-mono">{validationAge ?? '—'}</span>
-                  </div>
-                  <div className="flex items-center justify-between text-[9px]">
-                    <span className="text-zinc-500">Mode streak</span>
-                    <span className="text-zinc-300 font-mono">
-                      {modeStreakLabel} {modeStreak ?? '—'}
-                    </span>
-                  </div>
-                </div>
+                  );
+                })()}
               </div>
-            )}
+
+              {actionRecommendation === 'checkpoint_now' ? (
+                <div className="text-[9px] text-emerald-300 flex items-center gap-1">
+                  <AlertTriangle className="w-3.5 h-3.5 text-emerald-400" />
+                  <span className="uppercase tracking-wider">Checkpoint suggested</span>
+                </div>
+              ) : (
+                <div className="text-[9px] text-zinc-600 uppercase tracking-wider">—</div>
+              )}
+            </div>
 
             {/* Privacy Footer */}
-            <div className="px-2 pb-2">
+            <div className="px-2 pt-1 pb-1 mt-auto">
               <div className="text-[8px] text-zinc-700">
                 <span className="text-emerald-500/60">tracking: local</span> <span>(diffs only – no code uploaded)</span>
               </div>
             </div>
-          </>
+          </div>
         ) : (
           /* Questions Tab - Quick Interpretation Guide */
           <div className="px-2 py-2">

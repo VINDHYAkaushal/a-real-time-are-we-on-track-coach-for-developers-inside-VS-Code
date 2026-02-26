@@ -1,0 +1,19 @@
+{
+  "name": "smoke_system_build",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "scaffold": "node ./scripts/scaffold.mjs",
+    "iterate": "node ./scripts/iterate.mjs",
+    "diffuse": "node ./scripts/diffuse.mjs",
+    "break": "node ./scripts/break.mjs",
+    "fix": "node ./scripts/fix.mjs",
+    "stream": "node ./scripts/stream.mjs",
+    "typecheck": "tsc -p . --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.2"
+  }
+}
+

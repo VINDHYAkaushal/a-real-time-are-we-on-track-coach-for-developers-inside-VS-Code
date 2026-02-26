@@ -43,6 +43,8 @@ type Step = {
   errors: number;
   warnings: number;
   churn: number;
+  filesTouched: number;
+  bgLocality01: number;
   signature: string; // stable-ish signature for similarity
 };
 
@@ -587,11 +589,18 @@ export function activate(context: vscode.ExtensionContext) {
 
     const nowMs = Date.now();
     const churn = latest?.churn ?? 0;
+    const filesTouched = latest?.filesTouched ?? 0;
+    const bgLocality01 = typeof latest?.bgLocality01 === "number" ? clamp01(latest.bgLocality01) : 1;
     const latestReason = latest?.reason ?? "unknown";
     const isClean = (latest?.errors ?? 0) === 0 && (latest?.warnings ?? 0) === 0;
     const bestValidationAtMs = Math.max(lastValidationOkAtMs ?? 0, lastSoftValidationOkAtMs ?? 0) || null;
+    // If we have never validated, treat "staleness" as time since the first step
+    // (so greenfield scaffolding doesn't instantly read as max-stale).
+    const firstStepAtMs = steps.length ? Date.parse(steps[0]!.ts) : nowMs;
     const msSinceValidation =
-      typeof bestValidationAtMs === "number" ? Math.max(0, nowMs - bestValidationAtMs) : Number.POSITIVE_INFINITY;
+      typeof bestValidationAtMs === "number"
+        ? Math.max(0, nowMs - bestValidationAtMs)
+        : Math.max(0, nowMs - (Number.isFinite(firstStepAtMs) ? firstStepAtMs : nowMs));
     let validationStaleness =
       msSinceValidation <= VALIDATION_WINDOW_MS
         ? 0
@@ -620,7 +629,11 @@ export function activate(context: vscode.ExtensionContext) {
     // Staying clean while making changes is a meaningful (if provisional) signal in "auto-apply" workflows.
     // Make churn less punitive when diagnostics are green so the meter doesn't pin low indefinitely.
     const cleanScale = latestReason === "fs_changed" ? 700 : 220;
-    const cost = isClean ? clamp01(churn / cleanScale) : clamp01(churn / 80); // background churn is less punitive
+    // Ratio-based log cost: makes small clean edits cheap, large scaffolding saturates smoothly.
+    // (Previous curve made moderate churn look too expensive, suppressing convergence during greenfield work.)
+    const ratio = Math.max(0, churn) / Math.max(1, cleanScale);
+    const cleanCost = clamp01(Math.log1p(ratio) / Math.log1p(8));
+    const cost = isClean ? cleanCost : clamp01(churn / 80); // background churn is less punitive
     const leverage = cost > 0 ? progress / cost : progress > 0 ? 1 : 0;
 
     // similarity: how "stuck" the failure signature is across the recent window.
@@ -663,15 +676,32 @@ export function activate(context: vscode.ExtensionContext) {
 
     const rollingLeverage = Number.isFinite(leverage) ? Math.max(0, Math.min(2, leverage)) : 0;
 
+    const workPhase: OptimizerState["workPhase"] = (() => {
+      const sinceStep = nowMs - lastStepAtMs;
+      const checkpointReason = latestReason === "task_finished" || latestReason === "git_commit";
+      if (checkpointReason && sinceStep <= PHASE_CHECKPOINT_WINDOW_MS) return "checkpointing";
+      if (pendingChurnChars() > 0) return "executing";
+      if (sinceStep <= PHASE_EXECUTING_WINDOW_MS) return "executing";
+      return "idle";
+    })();
+
+    // "Construction coherence": clean + multi-file + focused locality should increase confidence
+    // that you're assembling a real system (even before explicit validation).
+    const files01 = clamp01(Math.log1p(Math.max(0, filesTouched)) / Math.log1p(8));
+    const construction01 = clamp01(0.55 * files01 + 0.45 * bgLocality01);
+
+    const stalenessWeight = isClean && workPhase === "executing" ? 0.35 : 0.9;
+
     // "Probability of converging" — 0..1 score.
     // Higher leverage increases it; high similarity (stuck signatures) decreases it.
     let pConverging = clamp01(
       sigmoid(
         2.2 * (rollingLeverage - 0.55) + // main positive driver
           0.35 * (progress - 0.1) - // small extra lift when progress exists
+          (isClean ? 0.55 * (construction01 - 0.4) : 0) - // greenfield system-building lift
           1.6 * similarity - // being stuck is bad
           0.25 * cost - // expensive steps reduce confidence
-          0.9 * validationStaleness, // if you're churning without validating, confidence should decay
+          stalenessWeight * validationStaleness, // if you're churning without validating, confidence should decay
       ),
     );
 
@@ -698,15 +728,6 @@ export function activate(context: vscode.ExtensionContext) {
 
     const evidenceLevel: OptimizerState["evidenceLevel"] =
       validation.kind === "tests_green" ? "tests_green" : validation.kind === "validated" ? "validated" : "provisional";
-
-    const workPhase: OptimizerState["workPhase"] = (() => {
-      const sinceStep = nowMs - lastStepAtMs;
-      const checkpointReason = latestReason === "task_finished" || latestReason === "git_commit";
-      if (checkpointReason && sinceStep <= PHASE_CHECKPOINT_WINDOW_MS) return "checkpointing";
-      if (pendingChurnChars() > 0) return "executing";
-      if (sinceStep <= PHASE_EXECUTING_WINDOW_MS) return "executing";
-      return "idle";
-    })();
 
     const actionRecommendation: OptimizerState["actionRecommendation"] = (() => {
       if (mode === "Looping") return "checkpoint_now";
@@ -921,7 +942,16 @@ export function activate(context: vscode.ExtensionContext) {
     // Optional extra context when inside a git repo (not used for scoring).
     void snapshotGitDiff();
     const signature = diag.signature;
-    steps.push({ ts: nowIso(), reason, errors: diag.errors, warnings: diag.warnings, churn, signature });
+    steps.push({
+      ts: nowIso(),
+      reason,
+      errors: diag.errors,
+      warnings: diag.warnings,
+      churn,
+      filesTouched: editor.filesTouched,
+      bgLocality01: editor.bgLocality01,
+      signature,
+    });
     iterationSinceAcceptance += 1;
 
     lastDiagSignature = signature;

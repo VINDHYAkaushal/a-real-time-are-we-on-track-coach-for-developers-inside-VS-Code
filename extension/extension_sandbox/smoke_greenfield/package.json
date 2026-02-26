@@ -1,0 +1,20 @@
+{
+  "name": "smoke_greenfield",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "scaffold": "node ./scripts/scaffold.mjs",
+    "iterate": "node ./scripts/iterate.mjs",
+    "refactor": "node ./scripts/refactor.mjs",
+    "diffuse": "node ./scripts/diffuse.mjs",
+    "break": "node ./scripts/break.mjs",
+    "fix": "node ./scripts/fix.mjs",
+    "stream": "node ./scripts/stream.mjs",
+    "typecheck": "tsc -p . --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.2"
+  }
+}
+

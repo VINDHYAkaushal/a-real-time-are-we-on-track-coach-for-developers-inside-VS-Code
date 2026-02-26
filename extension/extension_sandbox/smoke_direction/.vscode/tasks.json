@@ -1,0 +1,35 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "SmokeDirection: diverge",
+      "type": "shell",
+      "command": "npm",
+      "args": ["run", "diverge"],
+      "group": "build"
+    },
+    {
+      "label": "SmokeDirection: plateau",
+      "type": "shell",
+      "command": "npm",
+      "args": ["run", "plateau"],
+      "group": "build"
+    },
+    {
+      "label": "SmokeDirection: converge",
+      "type": "shell",
+      "command": "bash",
+      "args": ["-lc", "npm run converge && npm run typecheck"],
+      "group": "test",
+      "problemMatcher": ["$tsc"]
+    },
+    {
+      "label": "SmokeDirection: stream",
+      "type": "shell",
+      "command": "npm",
+      "args": ["run", "stream"],
+      "group": "build"
+    }
+  ]
+}
+

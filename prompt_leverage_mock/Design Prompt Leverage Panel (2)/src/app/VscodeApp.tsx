@@ -40,6 +40,16 @@ function clamp01(x: unknown) {
   return Math.max(0, Math.min(1, Number.isFinite(n) ? n : 0));
 }
 
+function contrastMidband01(pRaw: number) {
+  // Display-only curve: stretch mid-band so the convergence trend has visible variance.
+  // Keeps Direction based on raw p via pRaw field.
+  const center = 0.58;
+  const k = 1.6;
+  const contrasted = clamp01(center + (pRaw - center) * k);
+  // Never make lows look worse than the underlying score.
+  return Math.max(clamp01(pRaw), contrasted);
+}
+
 function fmtAge(ms: number | null | undefined) {
   if (typeof ms !== "number" || !Number.isFinite(ms) || ms < 0) return "—";
   const s = Math.floor(ms / 1000);
@@ -116,7 +126,8 @@ export function VscodeApp() {
   const trajectoryData =
     Array.isArray(state?.trajectory) && state!.trajectory.length
       ? state!.trajectory.slice(-12).map((t) => ({
-          p: clamp01(t.p),
+          pRaw: clamp01(t.p),
+          p: contrastMidband01(clamp01(t.p)),
           mode: t.mode === "Looping" ? "thrashing" : t.mode === "Drifting" ? "drifting" : "on-track",
         }))
       : [];
