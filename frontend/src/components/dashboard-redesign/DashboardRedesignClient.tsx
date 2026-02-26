@@ -83,7 +83,7 @@ export function DashboardRedesignClient() {
 
       <main className="max-w-[1400px] mx-auto px-6 py-8 space-y-8">
         <MetricsHero timeRange={timeRange} dash={dash} error={dashError} />
-        <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <section className="grid grid-cols-1 gap-6">
           <LeverageChartClient variant="dashboard" />
           <TelemetryFeedClient variant="dashboard" />
         </section>

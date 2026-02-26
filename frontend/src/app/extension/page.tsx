@@ -6,6 +6,7 @@ import { CursorGlow } from "@/components/cursor-glow";
 import { DashboardRedesignClient } from "@/components/dashboard-redesign/DashboardRedesignClient";
 import { StickyProfileNavShell } from "@/components/shells/StickyProfileNavShell";
 import { ExtensionConnectClient } from "./ExtensionConnectClient";
+import { ExtensionStatusClient } from "./ExtensionStatusClient";
 import { readLatestSnapshot } from "@/lib/snapshotStore";
 import { timeAgo } from "@/lib/timeAgo";
 
@@ -83,62 +84,48 @@ export default async function ExtensionPage() {
       isOwner={true}
     >
       <CursorGlow />
-      <div className="mx-auto max-w-3xl pb-10">
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-            <div className="font-mono text-xs text-muted-foreground">
-              signed in as{" "}
-              <Link href={`/${encodeURIComponent(login)}`} className="text-primary hover:underline">
-                @{login}
-              </Link>
-            </div>
-            <Link
-              href={`/${encodeURIComponent(login)}`}
-              className="inline-flex rounded-xl border border-border/50 bg-card/40 px-4 py-2 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
-            >
-              back to profile
-            </Link>
-          </div>
-
-          <div className="rounded-2xl border border-border/50 bg-card/40 p-6">
-            <div className="text-[10px] font-semibold uppercase tracking-[0.25em] text-muted-foreground">
-              Prompt Leverage
-            </div>
-            <h1 className="mt-3 text-2xl font-bold tracking-tight">Connect the extension</h1>
-            <p className="mt-2 text-sm text-muted-foreground">
-              Generate a telemetry token and paste it into the extension via{" "}
-              <code className="font-mono text-foreground/80">Prompt Leverage: Set Telemetry Token</code>.
-            </p>
-            <div className="mt-6">
-              <ExtensionConnectClient login={login} />
-            </div>
-
-            <div className="mt-6 grid gap-3 sm:grid-cols-2">
-              <div className="rounded-xl border border-border/50 bg-background/30 p-4">
-                <div className="font-mono text-[10px] uppercase tracking-[0.25em] text-muted-foreground">
-                  Next step
+      <div className="mx-auto max-w-7xl pb-20">
+        <div className="flex flex-col gap-8 lg:flex-row">
+          <aside className="w-full shrink-0 lg:w-[360px]">
+            <div className="lg:sticky lg:top-20 space-y-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="font-mono text-xs text-muted-foreground">
+                  signed in as{" "}
+                  <Link href={`/${encodeURIComponent(login)}`} className="text-primary hover:underline">
+                    @{login}
+                  </Link>
                 </div>
-                <p className="mt-2 text-sm text-muted-foreground">
-                  In Cursor, open Command Palette and run{" "}
-                  <span className="font-mono text-foreground/80">Prompt Leverage: Set Telemetry Token</span>.
-                </p>
+                <Link
+                  href={`/${encodeURIComponent(login)}`}
+                  className="inline-flex rounded-xl border border-border/50 bg-card/40 px-4 py-2 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
+                >
+                  back to profile
+                </Link>
               </div>
-              <div className="rounded-xl border border-border/50 bg-background/30 p-4">
-                <div className="font-mono text-[10px] uppercase tracking-[0.25em] text-muted-foreground">
-                  Privacy
-                </div>
-                <p className="mt-2 text-sm text-muted-foreground">
-                  This MVP is telemetry-only (diagnostics + churn + file activity + task completions). No code contents are uploaded.
-                </p>
-              </div>
-            </div>
-          </div>
 
-        </div>
-        <div className="mx-auto max-w-7xl pb-20">
-          <div className="mt-6">
+              <div className="rounded-2xl border border-border/50 bg-card/40 p-6">
+                <div className="text-[10px] font-semibold uppercase tracking-[0.25em] text-muted-foreground">
+                  Prompt Leverage
+                </div>
+                <h1 className="mt-3 text-xl font-bold tracking-tight">Connect the extension</h1>
+                <p className="mt-2 text-sm text-muted-foreground">
+                  Generate a telemetry token and paste it into the extension via{" "}
+                  <code className="font-mono text-foreground/80">Prompt Leverage: Set Telemetry Token</code>.
+                </p>
+                <div className="mt-5">
+                  <ExtensionConnectClient login={login} />
+                </div>
+              </div>
+
+              <ExtensionStatusClient />
+            </div>
+          </aside>
+
+          <main className="min-w-0 flex-1">
             <DashboardRedesignClient />
-          </div>
+          </main>
         </div>
+      </div>
     </StickyProfileNavShell>
   );
 }
