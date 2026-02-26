@@ -58,7 +58,7 @@ export function LeverageChartClient(props: { variant?: "default" | "dashboard" }
 
     async function tick() {
       try {
-        const res = await fetch("/api/telemetry/leverage?limit=240", { cache: "no-store" });
+        const res = await fetch("/api/telemetry/leverage?limit=240&approx=0", { cache: "no-store" });
         if (!res.ok) {
           const text = await res.text().catch(() => "");
           throw new Error(text || `HTTP ${res.status}`);
@@ -73,7 +73,7 @@ export function LeverageChartClient(props: { variant?: "default" | "dashboard" }
       } finally {
         if (!alive) return;
         setLoading(false);
-        timer = window.setTimeout(tick, 2500);
+        timer = window.setTimeout(tick, 750);
       }
     }
 
@@ -190,7 +190,7 @@ export function LeverageChartClient(props: { variant?: "default" | "dashboard" }
           </div>
           <h2 className="mt-2 text-lg font-bold tracking-tight">Convergence over time</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Probability snapshots uploaded by the extension (updates every ~2.5s).
+            Probability snapshots uploaded by the extension (updates ~0.75s).
           </p>
         </div>
 

@@ -52,6 +52,7 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   const limitRaw = url.searchParams.get("limit");
   const limit = Math.max(10, Math.min(500, Number(limitRaw ?? "180") || 180));
+  const approx = url.searchParams.get("approx") === "1";
 
   // Prefer "true" snapshots uploaded by the extension.
   const rows = await prisma.intentEvent.findMany({
@@ -82,7 +83,7 @@ export async function GET(req: Request) {
 
   // If no snapshots yet (e.g. extension not reloaded), derive an approximation
   // from raw telemetry so the chart still populates.
-  if (snaps.length === 0) {
+  if (snaps.length === 0 && approx) {
     const evRows = await prisma.intentEvent.findMany({
       where: { userId, type: { in: ["DIAGNOSTICS_SNAPSHOT", "EDITOR_CHURN_SNAPSHOT", "ACCEPTANCE_EVENT"] } },
       orderBy: { ts: "asc" },

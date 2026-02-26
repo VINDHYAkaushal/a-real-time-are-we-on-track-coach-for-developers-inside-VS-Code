@@ -500,6 +500,8 @@ export function activate(context: vscode.ExtensionContext) {
           cost: Number(state.cost.toFixed(4)),
         },
       });
+      // Ship the snapshot immediately so the dashboard can update without waiting for the periodic flush timer.
+      void flushNow();
     }
   }
 
@@ -699,7 +701,12 @@ export function activate(context: vscode.ExtensionContext) {
     pendingReason = reason;
     const force = opts?.force ?? false;
     if (stepTimer) clearTimeout(stepTimer);
-    stepTimer = setTimeout(() => void tryRunStep(force), force ? 150 : 650);
+    // Typing should not make the panel feel "live"; use an idle debounce so we sample edits in chunks.
+    const delayMs =
+      force ? 150 :
+      reason === "text_changed" ? 3000 :
+      650;
+    stepTimer = setTimeout(() => void tryRunStep(force), delayMs);
   }
 
   async function tryRunStep(force: boolean) {
@@ -709,7 +716,6 @@ export function activate(context: vscode.ExtensionContext) {
     const now = Date.now();
     const urgent =
       force ||
-      reason === "text_changed" ||
       reason === "file_saved" ||
       reason === "task_finished" ||
       reason === "git_commit";
@@ -752,7 +758,8 @@ export function activate(context: vscode.ExtensionContext) {
         editorInsertedChars += typeof c.text === "string" ? c.text.length : 0;
         editorDeletedChars += typeof c.rangeLength === "number" ? c.rangeLength : 0;
       }
-      scheduleStep("text_changed", { force: true });
+      // Debounce typing: run a step after a short pause instead of on every keystroke.
+      scheduleStep("text_changed");
     }),
   );
   context.subscriptions.push(
