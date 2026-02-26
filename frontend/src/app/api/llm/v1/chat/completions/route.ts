@@ -32,12 +32,20 @@ function upstreamApiKey() {
 type Usage = { prompt_tokens: number; completion_tokens: number; total_tokens: number };
 
 async function getSessionIdForUser(userId: string) {
+  // Prefer an extension-created session (repoRoot present) so LLM usage
+  // links to the same session stream as the extension telemetry.
   const last = await prisma.intentSession.findFirst({
-    where: { userId },
+    where: { userId, repoRoot: { not: null } },
     orderBy: { startedAt: "desc" },
     select: { id: true },
   });
   if (last?.id) return last.id;
+  const any = await prisma.intentSession.findFirst({
+    where: { userId },
+    orderBy: { startedAt: "desc" },
+    select: { id: true },
+  });
+  if (any?.id) return any.id;
   const id = `gateway-${newId()}`;
   await prisma.intentSession.create({ data: { id, userId, repoRoot: null, startedAt: new Date() } });
   return id;
@@ -54,12 +62,14 @@ async function touchToken(tokenHash: string) {
 async function logUsage(opts: {
   userId: string;
   tokenHash: string;
+  sessionId: string;
   model: string | null;
   usage: Usage | null;
   stream: boolean;
+  askId: string;
+  latencyMs: number | null;
 }) {
   await touchToken(opts.tokenHash);
-  const sessionId = await getSessionIdForUser(opts.userId);
   const now = new Date();
   const payload = {
     provider: "openai",
@@ -69,12 +79,14 @@ async function logUsage(opts: {
     total_tokens: opts.usage?.total_tokens ?? null,
     stream: opts.stream,
     source: "llm_gateway",
+    ask_id: opts.askId,
+    latency_ms: opts.latencyMs,
   };
   try {
     await prisma.intentEvent.create({
       data: {
         userId: opts.userId,
-        sessionId,
+        sessionId: opts.sessionId,
         ts: now,
         type: "LLM_USAGE",
         payload: payload as any,
@@ -82,6 +94,70 @@ async function logUsage(opts: {
     });
   } catch {
     // ignore (telemetry best-effort)
+  }
+}
+
+async function logAskPrompt(opts: {
+  userId: string;
+  sessionId: string;
+  askId: string;
+  tokenHash: string;
+  model: string | null;
+  stream: boolean;
+  promptLen: number;
+  promptHash: string;
+}) {
+  await touchToken(opts.tokenHash);
+  try {
+    await prisma.intentEvent.create({
+      data: {
+        userId: opts.userId,
+        sessionId: opts.sessionId,
+        ts: new Date(),
+        type: "ASK_PROMPT",
+        payload: {
+          ask_id: opts.askId,
+          model: opts.model,
+          stream: opts.stream,
+          prompt_len: opts.promptLen,
+          prompt_hash: opts.promptHash,
+          source: "llm_gateway",
+        } as any,
+      },
+    });
+  } catch {
+    // ignore
+  }
+}
+
+async function logAskResponse(opts: {
+  userId: string;
+  sessionId: string;
+  askId: string;
+  tokenHash: string;
+  model: string | null;
+  stream: boolean;
+  latencyMs: number | null;
+}) {
+  await touchToken(opts.tokenHash);
+  try {
+    await prisma.intentEvent.create({
+      data: {
+        userId: opts.userId,
+        sessionId: opts.sessionId,
+        ts: new Date(),
+        type: "ASK_RESPONSE",
+        payload: {
+          ask_id: opts.askId,
+          model: opts.model,
+          stream: opts.stream,
+          latency_ms: opts.latencyMs,
+          source: "llm_gateway",
+        } as any,
+      },
+    });
+  } catch {
+    // ignore
   }
 }
 
@@ -140,6 +216,29 @@ export async function POST(req: Request) {
 
   const stream = !!body.stream;
   const model = typeof body.model === "string" ? body.model : null;
+  const askId = newId();
+  const t0 = Date.now();
+  const sessionId = await getSessionIdForUser(tokRow.userId);
+  // Privacy-safe prompt fingerprint (no contents stored).
+  let promptLen = 0;
+  let promptHash = "";
+  try {
+    const s = JSON.stringify(body);
+    promptLen = s.length;
+    promptHash = sha256Hex(s).slice(0, 16);
+  } catch {
+    // ignore
+  }
+  void logAskPrompt({
+    userId: tokRow.userId,
+    sessionId,
+    askId,
+    tokenHash,
+    model,
+    stream,
+    promptLen,
+    promptHash,
+  });
 
   // If streaming, ask upstream to include usage in final chunk when supported.
   const upstreamBody =
@@ -178,12 +277,25 @@ export async function POST(req: Request) {
     void (async () => {
       try {
         const parsed = await parseSseForUsage(toParse);
+        const latencyMs = Date.now() - t0;
+        await logAskResponse({
+          userId: tokRow.userId,
+          sessionId,
+          askId,
+          tokenHash,
+          model: parsed.model ?? model,
+          stream: true,
+          latencyMs,
+        });
         await logUsage({
           userId: tokRow.userId,
           tokenHash,
+          sessionId,
           model: parsed.model ?? model,
           usage: parsed.usage,
           stream: true,
+          askId,
+          latencyMs,
         });
       } catch {
         // ignore
@@ -206,12 +318,25 @@ export async function POST(req: Request) {
         }
       : null;
 
+  const latencyMs = Date.now() - t0;
+  void logAskResponse({
+    userId: tokRow.userId,
+    sessionId,
+    askId,
+    tokenHash,
+    model: typeof json?.model === "string" ? json.model : model,
+    stream: false,
+    latencyMs,
+  });
   void logUsage({
     userId: tokRow.userId,
     tokenHash,
+    sessionId,
     model: typeof json?.model === "string" ? json.model : model,
     usage,
     stream: false,
+    askId,
+    latencyMs,
   });
 
   return new Response(JSON.stringify(json ?? {}), {

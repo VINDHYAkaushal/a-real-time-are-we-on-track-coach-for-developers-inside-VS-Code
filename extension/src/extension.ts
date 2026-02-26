@@ -293,6 +293,11 @@ export function activate(context: vscode.ExtensionContext) {
   let bgLocalityWeight = 0;
   // Paths touched since the last step (editor/save/background). Used as a "diff breadth" proxy.
   const touchedPathsSinceStep = new Set<string>();
+  // Per-file churn (content-free): enables hotspot/volatility and loop recurrence.
+  const churnByPath = new Map<string, { inserted: number; deleted: number }>();
+  // Region fingerprints (content-free): hash(path + line range). Enables loop recurrence.
+  const regionCounts = new Map<string, number>();
+  let regionTotal = 0;
   const lastSavedTextByUri = new Map<string, string>();
   // Background file diffing (opt-in): last-seen text by fsPath.
   const lastBgTextByPath = new Map<string, string>();
@@ -352,6 +357,32 @@ export function activate(context: vscode.ExtensionContext) {
 
   function normalizePath(p: string) {
     return String(p ?? "").replace(/\\/g, "/");
+  }
+
+  function recordChurnForPath(fsPath: string | null, inserted: number, deleted: number) {
+    const p = fsPath ? normalizePath(fsPath) : "";
+    if (!p) return;
+    const ins = Number.isFinite(inserted) ? Math.max(0, Math.round(inserted)) : 0;
+    const del = Number.isFinite(deleted) ? Math.max(0, Math.round(deleted)) : 0;
+    if (ins === 0 && del === 0) return;
+    const cur = churnByPath.get(p) ?? { inserted: 0, deleted: 0 };
+    cur.inserted += ins;
+    cur.deleted += del;
+    churnByPath.set(p, cur);
+    touchedPathsSinceStep.add(p);
+  }
+
+  function recordRegionFingerprint(fsPath: string | null, startLine: number, endLine: number) {
+    const p = fsPath ? normalizePath(fsPath) : "";
+    if (!p) return;
+    const a = Number.isFinite(startLine) ? Math.max(0, Math.floor(startLine)) : 0;
+    const b = Number.isFinite(endLine) ? Math.max(0, Math.floor(endLine)) : a;
+    const lo = Math.min(a, b);
+    const hi = Math.max(a, b);
+    // Content-free: hash of (path + line span). Stable across runs; short enough for payload.
+    const h = sha256Hex(`${p}:${lo}-${hi}`).slice(0, 16);
+    regionCounts.set(h, (regionCounts.get(h) ?? 0) + 1);
+    regionTotal += 1;
   }
 
   function isBgIgnoredPath(p: string) {
@@ -887,6 +918,25 @@ export function activate(context: vscode.ExtensionContext) {
       payload: { inserted_chars, deleted_chars, churn_chars: churn, files_touched: filesTouched, bg_locality01: bgLocality01 },
     });
 
+    // Also emit per-file churn + edit-region fingerprints for higher-order behavioral signals.
+    if (churnByPath.size) {
+      const top_files = [...churnByPath.entries()]
+        .map(([path, v]) => ({ path, inserted_chars: v.inserted, deleted_chars: v.deleted, churn_chars: v.inserted + v.deleted }))
+        .sort((a, b) => b.churn_chars - a.churn_chars)
+        .slice(0, 10);
+      push({ ts: nowIso(), type: "FILE_CHURN_SNAPSHOT", payload: { top_files } });
+      churnByPath.clear();
+    }
+    if (regionTotal > 0) {
+      const top_regions = [...regionCounts.entries()]
+        .map(([region_hash, edits]) => ({ region_hash, edits }))
+        .sort((a, b) => b.edits - a.edits)
+        .slice(0, 10);
+      push({ ts: nowIso(), type: "EDIT_REGION_SNAPSHOT", payload: { top_regions, total: regionTotal } });
+      regionCounts.clear();
+      regionTotal = 0;
+    }
+
     return { churn, inserted_chars, deleted_chars, filesTouched, bgLocality01 };
   }
 
@@ -1166,10 +1216,21 @@ export function activate(context: vscode.ExtensionContext) {
       } catch {
         // ignore
       }
+      const fsPath = e.document?.uri?.scheme === "file" ? normalizePath(e.document.uri.fsPath) : null;
       for (const c of e.contentChanges) {
         // inserted text length (chars). deleted chars are provided as rangeLength.
-        editorInsertedChars += typeof c.text === "string" ? c.text.length : 0;
-        editorDeletedChars += typeof c.rangeLength === "number" ? c.rangeLength : 0;
+        const ins = typeof c.text === "string" ? c.text.length : 0;
+        const del = typeof c.rangeLength === "number" ? c.rangeLength : 0;
+        editorInsertedChars += ins;
+        editorDeletedChars += del;
+        recordChurnForPath(fsPath, ins, del);
+        try {
+          const startLine = c.range?.start?.line ?? 0;
+          const endLine = c.range?.end?.line ?? startLine;
+          recordRegionFingerprint(fsPath, startLine, endLine);
+        } catch {
+          // ignore
+        }
       }
       // Debounce typing: run a step after an idle pause, but trigger an occasional "burst" step
       // during large / continuous edit streams (e.g. agent output) so the panel moves live.
@@ -1244,6 +1305,8 @@ export function activate(context: vscode.ExtensionContext) {
           const { inserted, removed } = approxChurn(prev, next);
           saveFallbackInsertedChars += inserted;
           saveFallbackDeletedChars += removed;
+          const fsPath = doc.uri?.scheme === "file" ? normalizePath(doc.uri.fsPath) : null;
+          recordChurnForPath(fsPath, inserted, removed);
         }
 
         // Keep a bounded amount of text to avoid memory blowups.

@@ -6,6 +6,7 @@ import type { RepoNode } from "@/lib/snapshotTypes";
 import { authOptions } from "@/auth";
 import { getArchetype, getSkillMirror } from "@/lib/archetype";
 import { mockBuildScore, mockCalendar, mockRepos, mockSubScores } from "@/lib/identityMock";
+import { computeCognitiveInfraSignalsForLogin } from "@/lib/cognitiveInfra";
 import { StickyProfileNavShell } from "@/components/shells/StickyProfileNavShell";
 
 export async function generateMetadata({ params }: { params: Promise<{ username: string }> }): Promise<Metadata> {
@@ -448,6 +449,11 @@ export default async function ProfilePage({
     showOutput &&
     matches(["language", "languages", ...topLanguages.map((l) => l.name.toLowerCase())]);
 
+  const cognitiveInfra =
+    isOwner && showCognitive && session?.githubLogin
+      ? await computeCognitiveInfraSignalsForLogin({ login: session.githubLogin, limitEvents: 10_000 })
+      : null;
+
   function pillClass(active: boolean) {
     return [
       "rounded-full border px-3 py-1 font-mono text-[11px] transition-colors",
@@ -715,19 +721,117 @@ export default async function ProfilePage({
                   <div className="h-px w-6 bg-border/50" />
                   <span className="text-[10px] font-semibold uppercase tracking-[0.25em] text-muted-foreground">Cognitive infrastructure</span>
                 </div>
-                <div className="rounded-xl border border-border/40 bg-background/20 p-5">
-                  <div className="text-sm text-muted-foreground">
-                    Connect the Cursor extension to unlock cognitive signals (convergence, loop detection, drift).
+                {!isOwner ? (
+                  <div className="rounded-xl border border-border/40 bg-background/20 p-5">
+                    <div className="text-sm text-muted-foreground">
+                      Connect the Cursor extension to unlock cognitive signals (convergence, loop detection, drift).
+                    </div>
+                    <div className="mt-4">
+                      <Link
+                        href="/extension"
+                        className="inline-flex rounded-xl border border-border/50 bg-card/40 px-4 py-2 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
+                      >
+                        connect extension →
+                      </Link>
+                    </div>
                   </div>
-                  <div className="mt-4">
-                    <Link
-                      href="/extension"
-                      className="inline-flex rounded-xl border border-border/50 bg-card/40 px-4 py-2 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
-                    >
-                      connect extension →
-                    </Link>
+                ) : cognitiveInfra ? (
+                  <div className="rounded-xl border border-border/40 bg-background/20 p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="text-sm text-muted-foreground">
+                        Cognitive signals derived from your extension telemetry history.
+                      </div>
+                      <Link
+                        href="/extension"
+                        className="inline-flex rounded-xl border border-border/50 bg-card/40 px-3 py-1.5 font-mono text-[11px] text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
+                      >
+                        telemetry →
+                      </Link>
+                    </div>
+
+                    <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                      <div className="rounded-xl border border-border/50 bg-card/30 p-4">
+                        <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">Focus coherence</div>
+                        <div className="mt-2 text-2xl font-bold text-foreground">
+                          {cognitiveInfra.focus.coherence === null ? "—" : `${Math.round(cognitiveInfra.focus.coherence * 100)}%`}
+                        </div>
+                        <div className="mt-1 text-xs text-muted-foreground">
+                          {cognitiveInfra.focus.top_file ? `top file: ${cognitiveInfra.focus.top_file.split("/").slice(-1)[0]}` : "no file activity yet"}
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl border border-border/50 bg-card/30 p-4">
+                        <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">Diffusion</div>
+                        <div className="mt-2 text-2xl font-bold text-foreground">
+                          {cognitiveInfra.switching.files_per_min === null ? "—" : `${cognitiveInfra.switching.files_per_min.toFixed(2)}`}
+                        </div>
+                        <div className="mt-1 text-xs text-muted-foreground">
+                          {cognitiveInfra.switching.unique_files} files / window
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl border border-border/50 bg-card/30 p-4">
+                        <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">Edit burstiness</div>
+                        <div className="mt-2 text-2xl font-bold text-foreground">
+                          {cognitiveInfra.cadence.burstiness === null ? "—" : `${Math.round(cognitiveInfra.cadence.burstiness * 100)}%`}
+                        </div>
+                        <div className="mt-1 text-xs text-muted-foreground">
+                          {Math.round(cognitiveInfra.cadence.churn_total)} churn chars
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl border border-border/50 bg-card/30 p-4">
+                        <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">Validation staleness</div>
+                        <div className="mt-2 text-2xl font-bold text-foreground">
+                          {cognitiveInfra.validation.minutes_since_ok === null ? "—" : `${Math.round(cognitiveInfra.validation.minutes_since_ok)}m`}
+                        </div>
+                        <div className="mt-1 text-xs text-muted-foreground">
+                          {Math.round(cognitiveInfra.validation.churn_since_ok)} churn chars since last green
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl border border-border/50 bg-card/30 p-4">
+                        <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">Loop recurrence</div>
+                        <div className="mt-2 text-2xl font-bold text-foreground">
+                          {cognitiveInfra.loop.recurrence === null ? "—" : `${Math.round(cognitiveInfra.loop.recurrence * 100)}%`}
+                        </div>
+                        <div className="mt-1 text-xs text-muted-foreground">
+                          {cognitiveInfra.loop.total_region_edits ? `${cognitiveInfra.loop.total_region_edits} region edits` : "no region fingerprints yet"}
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl border border-border/50 bg-card/30 p-4">
+                        <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">Prompt efficiency</div>
+                        <div className="mt-2 text-2xl font-bold text-foreground">
+                          {cognitiveInfra.prompt.churn_per_prompt === null ? "—" : `${Math.round(cognitiveInfra.prompt.churn_per_prompt)}`}
+                        </div>
+                        <div className="mt-1 text-xs text-muted-foreground">
+                          {cognitiveInfra.prompt.prompts} prompts · {cognitiveInfra.prompt.tokens_total === null ? "—" : `${Math.round(cognitiveInfra.prompt.tokens_total).toLocaleString()} tok`}
+                        </div>
+                      </div>
+                    </div>
                   </div>
-                </div>
+                ) : (
+                  <div className="rounded-xl border border-border/40 bg-background/20 p-5">
+                    <div className="text-sm text-muted-foreground">
+                      No extension telemetry found yet.
+                    </div>
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      <Link
+                        href="/extension"
+                        className="inline-flex rounded-xl border border-border/50 bg-card/40 px-4 py-2 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
+                      >
+                        open extension →
+                      </Link>
+                      <Link
+                        href="/extension"
+                        className="inline-flex rounded-xl border border-border/50 bg-card/40 px-4 py-2 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
+                      >
+                        mint token →
+                      </Link>
+                    </div>
+                  </div>
+                )}
               </section>
             ) : null}
 
