@@ -45,9 +45,9 @@ export function activate(context: vscode.ExtensionContext) {
   let latestState: OptimizerState | null = null;
   let globalIntent: string | null = (context.globalState.get("promptLeverage.globalIntent") as string | undefined) ?? null;
   let localIntent: string | null = (context.globalState.get("promptLeverage.localIntent") as string | undefined) ?? null;
-  // Emit convergence graph points only on explicit checkpoints (stable sampling).
+  // Emit convergence graph points only on stable "feedback" moments (stable sampling).
   let emitOptimizerSnapshot = false;
-  let lastCheckpointSmoothedP: number | null = null;
+  let lastSnapshotSmoothedP: number | null = null;
 
   type LocalGoal = {
     name: string;
@@ -395,7 +395,7 @@ export function activate(context: vscode.ExtensionContext) {
     const progressFromFixes = clamp01(deltaIssues / 5); // ~5 issue-score improvement => full progress v0
     const noRegressionBonus = (() => {
       if (curIssues === null || churn <= 0) return 0;
-      // First checkpoint: treat "no change" as no regression.
+      // First comparison: treat "no change" as no regression.
       const prevForCompare = prevIssues ?? curIssues;
       if (curIssues > prevForCompare) return 0;
       const churnFactor = clamp01(churn / 200);
@@ -480,11 +480,11 @@ export function activate(context: vscode.ExtensionContext) {
 
     if (emitOptimizerSnapshot) {
       // Upload derived state so the website can graph convergence over time.
-      // Smooth lightly across checkpoints to reduce sawtooth.
+      // Smooth lightly across snapshots to reduce sawtooth.
       const alpha = 0.35;
       const p0 = state.pConverging;
-      const p = lastCheckpointSmoothedP === null ? p0 : alpha * p0 + (1 - alpha) * lastCheckpointSmoothedP;
-      lastCheckpointSmoothedP = p;
+      const p = lastSnapshotSmoothedP === null ? p0 : alpha * p0 + (1 - alpha) * lastSnapshotSmoothedP;
+      lastSnapshotSmoothedP = p;
       emitOptimizerSnapshot = false;
       push({
         ts: nowIso(),
@@ -686,7 +686,7 @@ export function activate(context: vscode.ExtensionContext) {
     if (lastHead && head !== lastHead) {
       iterationSinceAcceptance = 0;
       push({ ts: nowIso(), type: "ACCEPTANCE_EVENT", payload: { kind: "git_commit" } });
-      // A commit is a stable checkpoint for graphing.
+      // A commit is a stable moment for graphing.
       emitOptimizerSnapshot = true;
       scheduleStep("git_commit", { force: true });
     }
@@ -712,8 +712,7 @@ export function activate(context: vscode.ExtensionContext) {
       reason === "text_changed" ||
       reason === "file_saved" ||
       reason === "task_finished" ||
-      reason === "git_commit" ||
-      reason === "prompt_checkpoint";
+      reason === "git_commit";
 
     if (!urgent && now - lastStepAtMs < MIN_STEP_INTERVAL_MS) {
       const wait = Math.max(0, MIN_STEP_INTERVAL_MS - (now - lastStepAtMs));
@@ -838,7 +837,7 @@ export function activate(context: vscode.ExtensionContext) {
         iterationSinceAcceptance = 0;
         push({ ts: nowIso(), type: "ACCEPTANCE_EVENT", payload: { kind: "tests_green" } });
       }
-      // A command finishing is a stable checkpoint for graphing.
+      // A command finishing is a stable moment for graphing.
       emitOptimizerSnapshot = true;
       scheduleStep("task_finished", { force: true });
     }),
@@ -977,38 +976,6 @@ export function activate(context: vscode.ExtensionContext) {
       ignoredUntilTs = Date.now() + 10 * 60 * 1000;
       push({ ts: nowIso(), type: "NUDGE_DISMISSED", payload: { kind: "LOOP_WARNING", source: "panel" } });
       vscode.window.showInformationMessage("Prompt Leverage: nudges snoozed for 10 minutes.");
-    }),
-  );
-
-  context.subscriptions.push(
-    vscode.commands.registerCommand("promptLeverage.submitAndCheckpoint", async () => {
-      const cfg = vscode.workspace.getConfiguration("promptLeverage");
-      const submitCmd = (cfg.get<string>("chatSubmitCommandId") ?? "").trim();
-      if (!submitCmd) {
-        vscode.window.showErrorMessage(
-          'Prompt Leverage: set "promptLeverage.chatSubmitCommandId" to your chat submit command id first.',
-        );
-        return;
-      }
-      try {
-        await vscode.commands.executeCommand(submitCmd);
-      } catch (e) {
-        vscode.window.showErrorMessage(
-          `Prompt Leverage: failed to run chat submit command (${e instanceof Error ? e.message : String(e)})`,
-        );
-        return;
-      }
-      await vscode.commands.executeCommand("promptLeverage.checkpoint");
-    }),
-  );
-
-  context.subscriptions.push(
-    vscode.commands.registerCommand("promptLeverage.checkpoint", async () => {
-      // Intended usage: run right after sending an AI prompt.
-      push({ ts: nowIso(), type: "PROMPT_CHECKPOINT", payload: { source: "command" } });
-      emitOptimizerSnapshot = true;
-      scheduleStep("prompt_checkpoint", { force: true });
-      void flushNow();
     }),
   );
 

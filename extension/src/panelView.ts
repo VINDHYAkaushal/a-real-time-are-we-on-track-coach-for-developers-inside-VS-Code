@@ -4,7 +4,6 @@ import type { OptimizerState } from "./types";
 type PromptLeverageWebviewMsg =
   | { type: "ready" }
   | { type: "setIntent"; scope: "global" | "local"; text: string }
-  | { type: "checkpoint" }
   | { type: "insert"; text: string }
   | { type: "ignore" }
   | { type: "collapse" };
@@ -228,10 +227,6 @@ export function renderPromptLeverageHtml(opts?: { variant?: "view" | "hud" }) {
                 <div class="k">Leverage Trend</div>
                 <div id="spark" class="spark"></div>
                 <div class="sparkLbl"><span>7 steps ago</span><span>now</span></div>
-                <div class="btnRow" style="margin-top:12px">
-                  <button id="checkpointBtn" class="btn outline" type="button">Checkpoint</button>
-                  <button class="btn ghost" type="button" disabled title="Manual checkpoint after you send a prompt">after prompt</button>
-                </div>
               </div>
             </div>
 
@@ -283,7 +278,6 @@ export function renderPromptLeverageHtml(opts?: { variant?: "view" | "hud" }) {
       const dismissBtn = $("dismissBtn");
       const panel = $("panel");
       const collapsed = $("collapsed");
-      const checkpointBtn = $("checkpointBtn");
       const collapseBtn = $("collapseBtn");
       const expandBtn = $("expandBtn");
 
@@ -389,7 +383,6 @@ export function renderPromptLeverageHtml(opts?: { variant?: "view" | "hud" }) {
 
       collapseBtn.addEventListener("click", () => setCollapsed(true));
       expandBtn.addEventListener("click", () => setCollapsed(false));
-      checkpointBtn?.addEventListener("click", () => vscode.postMessage({ type: "checkpoint" }));
 
       tabProgress.addEventListener("click", () => setTab("progress"));
       tabStats.addEventListener("click", () => setTab("statistics"));
@@ -472,9 +465,6 @@ export class PromptLeverageViewProvider implements vscode.WebviewViewProvider {
         if (scope) this.onIntent(scope, text);
         const st = this.getLatestState();
         if (st) webviewView.webview.postMessage({ type: "state", state: st });
-      }
-      if (type === "checkpoint") {
-        void vscode.commands.executeCommand("promptLeverage.checkpoint");
       }
       if (type === "insert") {
         const text = typeof (msg as any).text === "string" ? (msg as any).text : "";

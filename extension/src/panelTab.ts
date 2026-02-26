@@ -6,7 +6,6 @@ import { renderPromptLeverageHtml } from "./panelView";
 type PromptLeverageWebviewMsg =
   | { type: "ready" }
   | { type: "setIntent"; scope: "global" | "local"; text: string }
-  | { type: "checkpoint" }
   | { type: "insert"; text: string }
   | { type: "ignore" }
   | { type: "collapse" };
@@ -40,10 +39,6 @@ export class PromptLeveragePanelTab {
         const st = this.getLatestState();
         if (st) panel.webview.postMessage({ type: "state", state: st });
         panel.webview.postMessage({ type: "data", data: this.getPanelData() });
-        return;
-      }
-      if (type === "checkpoint") {
-        void vscode.commands.executeCommand("promptLeverage.checkpoint");
         return;
       }
       if (type === "insert") {

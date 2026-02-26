@@ -5,7 +5,6 @@ export type CommandKind = "test" | "build" | "lint" | "typecheck" | "format" | "
 export type IntentEventType =
   | "SESSION_STARTED"
   | "TOKEN_SET"
-  | "PROMPT_CHECKPOINT"
   | "INTENT_SET"
   | "DIAGNOSTICS_SNAPSHOT"
   | "EDITOR_CHURN_SNAPSHOT"
