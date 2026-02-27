@@ -1,7 +1,6 @@
 import { ImageResponse } from "@vercel/og";
-import { readLatestSnapshot } from "@/lib/snapshotStore";
-import { readAIAnalysis } from "@/lib/snapshotStore";
 import { mockBuildScore, mockSubScores } from "@/lib/identityMock";
+import { headers } from "next/headers";
 
 export const runtime = "edge";
 
@@ -9,27 +8,47 @@ export const alt = "DevPulse Profile";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
+type OgData = {
+  ok: true;
+  username: string;
+  buildScore: number;
+  tier: "S" | "A" | "B" | "C";
+  topLangs: string[];
+  summarySnippet: string | null;
+  subScores: { consistency: number; velocity: number; depth: number; breadth: number; community: number };
+};
+
+async function getBaseUrlFromHeaders(): Promise<string> {
+  const h = await headers();
+  const proto = h.get("x-forwarded-proto") ?? "https";
+  const host = h.get("x-forwarded-host") ?? h.get("host");
+  if (!host) return "https://devpulse.io";
+  return `${proto}://${host}`;
+}
+
 export default async function OGImage({ params }: { params: Promise<{ username: string }> }) {
   const { username: raw } = await params;
   const username = decodeURIComponent(raw || "");
 
-  const [snapshot, aiAnalysis] = await Promise.all([
-    readLatestSnapshot(username),
-    readAIAnalysis(username),
-  ]);
+  let data: OgData | null = null;
+  try {
+    const baseUrl = await getBaseUrlFromHeaders();
+    const res = await fetch(`${baseUrl}/api/og-data/${encodeURIComponent(username)}`, {
+      // Cache: allow CDN reuse.
+      cache: "force-cache",
+      next: { revalidate: 3600 },
+    });
+    if (res.ok) data = (await res.json().catch(() => null)) as OgData | null;
+  } catch {
+    data = null;
+  }
 
-  const sub = snapshot?.subScores ?? mockSubScores(username);
-  const buildScore = snapshot?.buildScore ?? mockBuildScore(sub);
-  const tier = buildScore >= 850 ? "S" : buildScore >= 700 ? "A" : buildScore >= 500 ? "B" : "C";
-
-  // Top languages
-  const topLangs = snapshot?.topLanguages?.slice(0, 3).map((l) => l.name) ?? [];
+  const sub = data?.subScores ?? mockSubScores(username);
+  const buildScore = typeof data?.buildScore === "number" ? data.buildScore : mockBuildScore(sub);
+  const tier = data?.tier ?? (buildScore >= 850 ? "S" : buildScore >= 700 ? "A" : buildScore >= 500 ? "B" : "C");
+  const topLangs = data?.topLangs ?? [];
   const langLine = topLangs.length > 0 ? topLangs.join(" / ") : "Developer";
-
-  // AI summary snippet — first sentence
-  const summarySnippet = aiAnalysis?.summary
-    ? aiAnalysis.summary.split(".").slice(0, 2).join(".").slice(0, 160) + "."
-    : null;
+  const summarySnippet = data?.summarySnippet ?? null;
 
   return new ImageResponse(
     (
