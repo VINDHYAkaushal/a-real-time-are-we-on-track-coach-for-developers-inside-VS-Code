@@ -70,12 +70,12 @@ export function ShareCardModal(props: { username: string; buildScore?: number; a
     const score = props.buildScore;
     const arch = props.archetype;
     if (score && arch) {
-      return `My DevPulse BuildScore: ${score}/1000 — "${arch}"\n\nAI analyzed my GitHub and generated a developer identity card. What's yours?`;
+      return `My Sploink BuildScore: ${score}/1000 — "${arch}"\n\nAI analyzed my GitHub and generated a developer identity card. What's yours?`;
     }
     if (score) {
-      return `My DevPulse BuildScore: ${score}/1000\n\nAI analyzed my actual GitHub commits and built a developer identity card. What's yours?`;
+      return `My Sploink BuildScore: ${score}/1000\n\nAI analyzed my actual GitHub commits and built a developer identity card. What's yours?`;
     }
-    return `Just got my DevPulse developer identity card — AI-analyzed from my actual GitHub activity. What's yours?`;
+    return `Just got my Sploink developer identity card — AI-analyzed from my actual GitHub activity. What's yours?`;
   }, [props.buildScore, props.archetype]);
 
   const xIntent = React.useMemo(() => {

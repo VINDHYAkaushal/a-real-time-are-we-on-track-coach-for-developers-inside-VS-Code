@@ -62,7 +62,7 @@ export const MOCK_ACHIEVEMENTS: AchievementSignal[] = [
       renamePercentage: 37,
       restructuringEvents: 2,
       filesMoved: 12,
-      commitMessage: "[Sploink] chore: rename DevPulse to Sploink",
+      commitMessage: "[Sploink] chore: rename product branding",
     },
     points: 60,
   },

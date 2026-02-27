@@ -19,7 +19,7 @@ export default async function AchievementsPage() {
   return (
     <StickyProfileNavShell
       crumbs={[
-        { label: "devpulse.io", href: "/" },
+        { label: "sploink", href: "/" },
         ...(username ? [{ label: username, href: `/${encodeURIComponent(username)}` }] : []),
         { label: "achievements" },
       ]}

@@ -22,7 +22,7 @@ export default async function AdminPage() {
   return (
     <StickyProfileNavShell
       crumbs={[
-        { label: "devpulse.io", href: "/" },
+        { label: "sploink", href: "/" },
         ...(username ? [{ label: username, href: `/${encodeURIComponent(username)}` }] : []),
         { label: "admin" },
       ]}

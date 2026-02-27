@@ -223,7 +223,7 @@ function PromptLeveragePanelMock(props: { onNavigationModeChange: (nav: boolean)
   const [promptInput, setPromptInput] = useState("")
   const [currentResponse, setCurrentResponse] = useState("")
   const [leveragePercentage] = useState(78)
-  const [expandedNodes, setExpandedNodes] = useState<Set<string>>(new Set(["DevPulse App", "Extension"]))
+  const [expandedNodes, setExpandedNodes] = useState<Set<string>>(new Set(["Sploink App", "Extension"]))
   const [activeTab, setActiveTab] = useState<TabType>("progress")
   const [currentGoalIndex, setCurrentGoalIndex] = useState(0)
 
@@ -258,7 +258,7 @@ function PromptLeveragePanelMock(props: { onNavigationModeChange: (nav: boolean)
 
   const projectTree: TreeNode[] = [
     {
-      name: "DevPulse App",
+      name: "Sploink App",
       children: [
         { name: "Landing" },
         { name: "Profile" },
@@ -348,7 +348,7 @@ function PromptLeveragePanelMock(props: { onNavigationModeChange: (nav: boolean)
     <div className="w-[340px] h-full bg-zinc-950 border-l border-zinc-800 flex flex-col font-mono rounded-r-xl overflow-hidden">
       <div className="flex items-center justify-between px-4 py-3 border-b border-zinc-800">
         <div className="flex items-center gap-2">
-          <div className="text-sm font-medium text-emerald-400">DEVPULSE</div>
+          <div className="text-sm font-medium text-emerald-400">SPLOINK</div>
           <div className="text-[10px] text-zinc-500 uppercase tracking-wider">prompt leverage</div>
         </div>
         <div className="flex items-center gap-3">
@@ -603,7 +603,7 @@ export function PromptLeverageDemo() {
               Prompt leverage — take action
             </p>
             <h2 className="mt-3 text-2xl sm:text-3xl font-bold tracking-tight text-balance animate-fade-in-up stagger-1">
-              When you drift, DevPulse gives you low-level moves inside the editor.
+              When you drift, Sploink gives you low-level moves inside the editor.
             </h2>
             <p className="mt-3 text-sm sm:text-base leading-relaxed text-muted-foreground animate-fade-in-up stagger-2">
               Not just a score. A live HUD that detects loops, highlights high-churn zones, and nudges you toward the next best step.

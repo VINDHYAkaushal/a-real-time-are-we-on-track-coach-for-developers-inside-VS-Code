@@ -23,6 +23,7 @@ export function StickyProfileNavShell({
   isOwner,
   buildScore,
   archetype,
+  hideNav,
   right,
   children,
 }: {
@@ -32,6 +33,7 @@ export function StickyProfileNavShell({
   isOwner?: boolean;
   buildScore?: number;
   archetype?: string;
+  hideNav?: boolean;
   right?: ReactNode;
   children: ReactNode;
 }) {
@@ -56,104 +58,106 @@ export function StickyProfileNavShell({
         }}
       />
 
-      <nav className="sticky top-0 z-40 border-b border-border/50 bg-background/80 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6">
-          {/* Left: breadcrumbs */}
-          <div className="flex items-center gap-2 text-sm">
-            {crumbs.map((c, idx) => (
-              <span key={`${c.label}-${idx}`} className="flex items-center gap-2">
-                {idx === 0 ? null : <span className="text-muted-foreground/40">/</span>}
-                {c.href ? (
-                  <Link href={c.href} className="text-muted-foreground hover:text-primary transition-colors">
-                    {c.label}
-                  </Link>
-                ) : (
-                  <span className="text-foreground">{c.label}</span>
-                )}
-              </span>
-            ))}
+      {hideNav ? null : (
+        <nav className="sticky top-0 z-40 border-b border-border/50 bg-background/80 backdrop-blur-xl">
+          <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6">
+            {/* Left: breadcrumbs */}
+            <div className="flex items-center gap-2 text-sm">
+              {crumbs.map((c, idx) => (
+                <span key={`${c.label}-${idx}`} className="flex items-center gap-2">
+                  {idx === 0 ? null : <span className="text-muted-foreground/40">/</span>}
+                  {c.href ? (
+                    <Link href={c.href} className="text-muted-foreground hover:text-primary transition-colors">
+                      {c.label}
+                    </Link>
+                  ) : (
+                    <span className="text-foreground">{c.label}</span>
+                  )}
+                </span>
+              ))}
 
-            {syncLabel ? (
-              <span className="ml-2 flex items-center gap-1.5 text-xs text-emerald-400">
-                <span className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                {syncLabel}
-              </span>
-            ) : null}
-          </div>
+              {syncLabel ? (
+                <span className="ml-2 flex items-center gap-1.5 text-xs text-emerald-400">
+                  <span className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                  {syncLabel}
+                </span>
+              ) : null}
+            </div>
 
-          {/* Center: primary navigation */}
-          <div className="hidden flex-1 items-center justify-center gap-2 md:flex">
-            <Link
-              href="/achievements"
-              className="rounded border border-border/50 bg-card/40 px-3 py-1.5 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
-            >
-              achievements
-            </Link>
-            <Link
-              href="/signal-hub"
-              className="rounded border border-border/50 bg-card/40 px-3 py-1.5 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
-            >
-              marketplace
-            </Link>
-            {showAdmin ? (
+            {/* Center: primary navigation */}
+            <div className="hidden flex-1 items-center justify-center gap-2 md:flex">
               <Link
-                href="/admin"
+                href="/achievements"
                 className="rounded border border-border/50 bg-card/40 px-3 py-1.5 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
               >
-                admin
+                achievements
               </Link>
-            ) : null}
-            <Link
-              href="/docs"
-              className="rounded border border-border/50 bg-card/40 px-3 py-1.5 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
-            >
-              docs
-            </Link>
-          </div>
-
-          {/* Right: actions */}
-          <div className="flex items-center gap-2">
-            {username ? <ShareCardModal username={username} buildScore={buildScore} archetype={archetype} /> : null}
-            {isOwner ? <RefreshProfileButton /> : null}
-            {isOwner ? (
               <Link
-                href="/extension"
+                href="/signal-hub"
                 className="rounded border border-border/50 bg-card/40 px-3 py-1.5 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
               >
-                extension
+                marketplace
               </Link>
-            ) : null}
-            {isOwner ? <SignOutButton /> : null}
-            {showAdmin ? (
+              {showAdmin ? (
+                <Link
+                  href="/admin"
+                  className="rounded border border-border/50 bg-card/40 px-3 py-1.5 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
+                >
+                  admin
+                </Link>
+              ) : null}
               <Link
-                href="/admin"
+                href="/docs"
+                className="rounded border border-border/50 bg-card/40 px-3 py-1.5 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
+              >
+                docs
+              </Link>
+            </div>
+
+            {/* Right: actions */}
+            <div className="flex items-center gap-2">
+              {username ? <ShareCardModal username={username} buildScore={buildScore} archetype={archetype} /> : null}
+              {isOwner ? <RefreshProfileButton /> : null}
+              {isOwner ? (
+                <Link
+                  href="/extension"
+                  className="rounded border border-border/50 bg-card/40 px-3 py-1.5 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
+                >
+                  extension
+                </Link>
+              ) : null}
+              {isOwner ? <SignOutButton /> : null}
+              {showAdmin ? (
+                <Link
+                  href="/admin"
+                  className="rounded border border-border/50 bg-card/40 px-3 py-1.5 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary md:hidden"
+                >
+                  admin
+                </Link>
+              ) : null}
+              <Link
+                href="/docs"
                 className="rounded border border-border/50 bg-card/40 px-3 py-1.5 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary md:hidden"
               >
-                admin
+                docs
               </Link>
-            ) : null}
-            <Link
-              href="/docs"
-              className="rounded border border-border/50 bg-card/40 px-3 py-1.5 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary md:hidden"
-            >
-              docs
-            </Link>
 
-            {username ? (
-              <a
-                href={`https://github.com/${encodeURIComponent(username)}`}
-                target="_blank"
-                rel="noreferrer"
-                className="rounded border border-border/50 bg-card/40 px-3 py-1.5 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
-              >
-                github
-              </a>
-            ) : null}
+              {username ? (
+                <a
+                  href={`https://github.com/${encodeURIComponent(username)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="rounded border border-border/50 bg-card/40 px-3 py-1.5 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
+                >
+                  github
+                </a>
+              ) : null}
 
-            {right}
+              {right}
+            </div>
           </div>
-        </div>
-      </nav>
+        </nav>
+      )}
 
       <div className="relative z-10 mx-auto max-w-7xl px-4 py-8 sm:px-6">{children}</div>
     </div>

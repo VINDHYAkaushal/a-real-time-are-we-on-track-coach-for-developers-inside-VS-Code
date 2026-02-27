@@ -48,7 +48,7 @@ export function HeroSection() {
           <div className="space-y-8 sm:space-y-10">
             <div className="space-y-3 animate-fade-in-up">
               <p className="font-mono text-xs uppercase tracking-[0.25em] sm:tracking-[0.35em] text-primary">
-                DevPulse — AI-Powered Developer Identity
+                Sploink — AI-Powered Developer Identity
               </p>
               <h1 className="text-4xl font-bold tracking-tight sm:text-4xl lg:text-5xl xl:text-6xl text-balance">
                 Your GitHub,
@@ -98,12 +98,12 @@ export function HeroSection() {
                 <div className="h-3 w-3 rounded-full bg-primary/60 transition-colors hover:bg-primary" />
               </div>
               <div className="absolute top-3.5 left-1/2 -translate-x-1/2 bg-background/50 rounded-md px-3 py-1 font-mono text-xs text-muted-foreground">
-                devpulse://analysis
+                sploink://analysis
               </div>
 
               <pre className="mt-6 overflow-hidden font-mono text-[10px] leading-relaxed text-primary/80 sm:text-xs">
                 <span className="sm:hidden">{`┌───────────────────────┐
-│  DEVPULSE ANALYSIS    │
+│  SPLOINK ANALYSIS     │
 │                       │
 │  > user: @alexdev     │
 │  > repos scanned: 47  │
@@ -115,7 +115,7 @@ export function HeroSection() {
 └───────────────────────┘`}</span>
                 <span className="hidden sm:block">{`┌─────────────────────────────────────┐
 │                                     │
-│   DEVPULSE — profile generated      │
+│   SPLOINK — profile generated       │
 │                                     │
 │   > user: @alexdev                  │
 │   > repos scanned: 47               │

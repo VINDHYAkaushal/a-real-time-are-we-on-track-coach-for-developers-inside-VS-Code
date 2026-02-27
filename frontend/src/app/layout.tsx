@@ -3,7 +3,7 @@ import "./globals.css";
 import { Providers } from "./providers";
 
 export const metadata: Metadata = {
-  title: "DevPulse — Your GitHub, finally articulated",
+  title: "Sploink — Your GitHub, finally articulated",
   description:
     "AI reads your actual code and generates a developer profile that feels more accurate than anything you'd write yourself. Free for developers.",
 };

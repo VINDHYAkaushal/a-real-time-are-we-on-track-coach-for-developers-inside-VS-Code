@@ -136,7 +136,7 @@ export function SavingsBreakdown(props: { dash: DashboardResponse | null; error:
             </ResponsiveContainer>
           ) : (
             <div className="text-sm text-[#888] font-mono">
-              Not enough token usage data yet. Run a few Ask prompts through the DevPulse LLM gateway to populate `LLM_USAGE.total_tokens`.
+              Not enough token usage data yet. Run a few Ask prompts through the Sploink LLM gateway to populate `LLM_USAGE.total_tokens`.
             </div>
           )}
         </div>

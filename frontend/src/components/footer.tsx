@@ -2,11 +2,11 @@ import Link from "next/link"
 import { Github, Heart, ExternalLink, Plug } from "lucide-react"
 
 const links = [
-  { label: "Extension", href: "/extension", handle: "devpulse.io/extension", icon: Plug, internal: true },
-  { label: "GitHub", href: "https://github.com", handle: "github.com/devpulse", icon: Github },
+  { label: "Extension", href: "/extension", handle: "sploink/extension", icon: Plug, internal: true },
+  { label: "GitHub", href: "https://github.com", handle: "github.com/sploink", icon: Github },
 ]
 
-export function DevPulseFooter() {
+export function SploinkFooter() {
   return (
     <footer id="connect" className="border-t border-border/30 px-4 sm:px-6 py-20 sm:py-28">
       <div className="mx-auto max-w-7xl">
@@ -99,7 +99,7 @@ export function DevPulseFooter() {
           </div>
 
           <p className="font-mono text-xs text-muted-foreground text-center sm:text-right">
-            © {new Date().getFullYear()} DEVPULSE — Free for developers
+            © {new Date().getFullYear()} SPLOINK — Free for developers
           </p>
         </div>
       </div>

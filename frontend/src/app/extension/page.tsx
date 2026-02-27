@@ -23,7 +23,7 @@ export default async function ExtensionPage() {
     return (
       <StickyProfileNavShell
         crumbs={[
-          { label: "devpulse.io", href: "/" },
+          { label: "sploink", href: "/" },
           { label: "extension" },
         ]}
       >
@@ -75,7 +75,7 @@ export default async function ExtensionPage() {
   return (
     <StickyProfileNavShell
       crumbs={[
-        { label: "devpulse.io", href: "/" },
+        { label: "sploink", href: "/" },
         { label: login, href: `/${encodeURIComponent(login)}` },
         { label: "extension" },
       ]}

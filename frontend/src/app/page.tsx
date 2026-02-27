@@ -1,7 +1,7 @@
 import { Header } from "@/components/header"
 import { HeroSection } from "@/components/hero-section"
 import { CursorGlow } from "@/components/cursor-glow"
-import { DevPulseFooter } from "@/components/footer"
+import { SploinkFooter } from "@/components/footer"
 import { ExampleProfile } from "@/components/example-profile"
 import { HowItWorks } from "@/components/how-it-works"
 import { PromptLeverageDemo } from "@/components/prompt-leverage-demo"
@@ -28,7 +28,7 @@ export default function Home() {
         <PromptLeverageDemo />
         <BuildScoreSection />
         <WaitlistCTA />
-        <DevPulseFooter />
+        <SploinkFooter />
       </div>
     </main>
   )

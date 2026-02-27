@@ -14,7 +14,7 @@ const steps = [
   {
     n: "03",
     title: "Share your link",
-    body: "You get devpulse.io/username — a public profile with your BuildScore, AI paragraph, and contribution data. Drop it on your resume.",
+    body: "You get sploinkrecruiter.vercel.app/username — a public profile with your BuildScore, AI paragraph, and contribution data. Drop it on your resume.",
     delay: "stagger-3",
   },
 ]

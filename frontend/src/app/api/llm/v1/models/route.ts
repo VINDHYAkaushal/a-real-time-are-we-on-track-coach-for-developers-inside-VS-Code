@@ -26,9 +26,9 @@ export async function GET(req: Request) {
   const primary = process.env.OPENAI_MODEL ?? "gpt-4o";
   const now = Math.floor(Date.now() / 1000);
   const data = [
-    { id: primary, object: "model", created: now, owned_by: "devpulse" },
-    { id: "gpt-4o-mini", object: "model", created: now, owned_by: "devpulse" },
-    { id: "gpt-4.1-mini", object: "model", created: now, owned_by: "devpulse" },
+    { id: primary, object: "model", created: now, owned_by: "sploink" },
+    { id: "gpt-4o-mini", object: "model", created: now, owned_by: "sploink" },
+    { id: "gpt-4.1-mini", object: "model", created: now, owned_by: "sploink" },
   ];
 
   return Response.json({ object: "list", data });

@@ -100,7 +100,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ username
 
   <g transform="translate(${pad} ${pad})">
     <text x="0" y="0" fill="#a1a1aa" font-family="ui-sans-serif, system-ui, -apple-system" font-size="16" font-weight="700" letter-spacing="4">
-      DEVPULSE
+      SPLOINK
     </text>
 
     <text x="0" y="${isTall ? 90 : 70}" fill="#ffffff" font-family="ui-sans-serif, system-ui, -apple-system" font-size="${
@@ -158,7 +158,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ username
     headers: {
       "Content-Type": "image/svg+xml; charset=utf-8",
       "Cache-Control": "public, max-age=0, s-maxage=3600, stale-while-revalidate=86400",
-      ...(download ? { "Content-Disposition": `attachment; filename="devpulse-${encodeURIComponent(username)}-${platform}.svg"` } : {}),
+      ...(download ? { "Content-Disposition": `attachment; filename="sploink-${encodeURIComponent(username)}-${platform}.svg"` } : {}),
     },
   });
 }

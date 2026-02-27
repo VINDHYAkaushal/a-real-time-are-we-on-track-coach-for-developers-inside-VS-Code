@@ -22,9 +22,9 @@ export async function generateMetadata({ params }: { params: Promise<{ username:
   const buildScore = snapshot?.buildScore ?? 0;
   const description = aiAnalysis?.summary
     ? aiAnalysis.summary.slice(0, 200)
-    : `DevPulse BuildScore: ${buildScore}/1000. AI-analyzed developer identity from real GitHub activity.`;
+    : `Sploink BuildScore: ${buildScore}/1000. AI-analyzed developer identity from real GitHub activity.`;
 
-  const title = `@${username} — DevPulse`;
+  const title = `@${username} — Sploink`;
 
   return {
     title,
@@ -465,7 +465,7 @@ export default async function ProfilePage({
   return (
     <StickyProfileNavShell
       crumbs={[
-        { label: "devpulse.io", href: "/" },
+        { label: "sploink", href: "/" },
         { label: username },
       ]}
       username={username}
@@ -876,7 +876,7 @@ export default async function ProfilePage({
       {/* Footer */}
       <footer className="mt-16 border-t border-border/30 pt-6 pb-8 text-center">
         <div className="text-[10px] uppercase tracking-[0.3em] text-muted-foreground/50">
-          DevPulse — Behavioral Identity Engine for Developers
+          Sploink — Behavioral Identity Engine for Developers
         </div>
       </footer>
     </StickyProfileNavShell>

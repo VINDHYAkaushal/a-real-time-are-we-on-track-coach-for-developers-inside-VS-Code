@@ -4,7 +4,7 @@ import { headers } from "next/headers";
 
 export const runtime = "edge";
 
-export const alt = "DevPulse Profile";
+export const alt = "Sploink Profile";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -22,7 +22,7 @@ async function getBaseUrlFromHeaders(): Promise<string> {
   const h = await headers();
   const proto = h.get("x-forwarded-proto") ?? "https";
   const host = h.get("x-forwarded-host") ?? h.get("host");
-  if (!host) return "https://devpulse.io";
+  if (!host) return "https://sploinkrecruiter.vercel.app";
   return `${proto}://${host}`;
 }
 
@@ -119,7 +119,7 @@ export default async function OGImage({ params }: { params: Promise<{ username: 
                 textTransform: "uppercase" as const,
               }}
             >
-              DEVPULSE
+              SPLOINK
             </div>
           </div>
         </div>

@@ -19,7 +19,7 @@ export default async function DocsIndexPage() {
   return (
     <StickyProfileNavShell
       crumbs={[
-        { label: "devpulse.io", href: "/" },
+        { label: "sploink", href: "/" },
         { label: "docs" },
       ]}
       username={username}
@@ -29,7 +29,7 @@ export default async function DocsIndexPage() {
       <header className="max-w-3xl animate-fade-in-up">
         <h1 className="text-3xl font-bold tracking-tight">Docs</h1>
         <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-          Public documentation for the DevPulse framework — APIs, setup, and methodology.
+          Public documentation for the Sploink framework — APIs, setup, and methodology.
         </p>
       </header>
 

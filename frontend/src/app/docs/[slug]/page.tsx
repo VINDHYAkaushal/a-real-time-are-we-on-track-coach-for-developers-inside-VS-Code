@@ -57,7 +57,7 @@ export default async function DocPage({ params }: { params: Promise<{ slug: stri
   return (
     <StickyProfileNavShell
       crumbs={[
-        { label: "devpulse.io", href: "/" },
+        { label: "sploink", href: "/" },
         { label: "docs", href: "/docs" },
         { label: slug },
       ]}
