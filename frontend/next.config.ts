@@ -12,6 +12,7 @@ loadEnv({ path: path.resolve(__dirname, "../.env"), override: true });
 export default function nextConfig(phase: string): NextConfig {
   const isProd = phase === PHASE_PRODUCTION_BUILD || phase === PHASE_PRODUCTION_SERVER;
   const isDev = phase === PHASE_DEVELOPMENT_SERVER;
+  const isVercel = process.env.VERCEL === "1";
 
   return {
     reactStrictMode: true,
@@ -20,7 +21,8 @@ export default function nextConfig(phase: string): NextConfig {
       externalDir: true,
     },
     // Prevent `next build` from clobbering `.next` while `next dev` is running.
-    // Dev uses `.next`, prod build/start uses `.next-prod`.
-    distDir: isDev ? ".next" : isProd ? ".next-prod" : undefined,
+    // Local dev uses `.next`, local prod build/start uses `.next-prod`.
+    // On Vercel, keep the default `.next` output directory so the platform can detect Next.js build output.
+    distDir: isDev ? ".next" : isProd ? (isVercel ? ".next" : ".next-prod") : undefined,
   };
 }
