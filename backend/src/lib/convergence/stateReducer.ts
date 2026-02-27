@@ -17,6 +17,15 @@ import type {
 } from './types';
 import { INITIAL_OPTIMIZER_STATE } from './types';
 
+// --- Explanation codes (hardcoded enum for MVP) ------------------------------
+
+export type ExplanationCode =
+  | 'HIGH_CHURN'
+  | 'HIGH_DRIFT'
+  | 'REPEATED_ERRORS'
+  | 'ERROR_SPIKE'
+  | 'NO_RECENT_VERIFY';
+
 // --- Constants for heuristics -------------------------------------------------
 
 const MAX_CHURN_FOR_COST = 500;
@@ -284,6 +293,53 @@ function getNudge(
   return null;
 }
 
+/**
+ * Builds user-friendly explanation codes based on Tim's 5 categories.
+ * Returns max 3 to avoid clutter in UI.
+ */
+function buildExplanationCodes(
+  cost: number,
+  similarity: number,
+  drift: number,
+  progress: number,
+  mode: SessionMode,
+  events: IntentEvent[]  // needed for NO_RECENT_VERIFY check
+): string[] {
+  const codes: string[] = [];
+
+  // 1. HIGH_CHURN
+  if (cost > 0.8) {
+    codes.push("HIGH_CHURN: Lots of movement but not clear progress. Tighten scope: focus on 1 file/function.");
+  }
+
+  // 2. HIGH_DRIFT
+  if (drift > 0.8) {
+    codes.push("HIGH_DRIFT: Big changes since last check. Run tests/build to ground your work.");
+  }
+
+  // 3. NO_RECENT_VERIFY (approximate — improve later with real command check)
+  const recentCommands = getCommandRanEvents(events).filter(c => c.timestamp > Date.now() - 300_000); // last 5 min
+  const hasRecentVerify = recentCommands.some(c => c.exit_code === 0 && ['test', 'build'].includes(c.kind));
+  if (!hasRecentVerify && (drift > 0.6 || cost > 0.6)) {
+    codes.push("NO_RECENT_VERIFY: No fresh check (tests/build) in last 5 min. Run one now.");
+  }
+
+  // 4. REPEATED_ERRORS
+  if (similarity > 0.8) {
+    codes.push("REPEATED_ERRORS: Same issue persisting. Change strategy or isolate minimal repro.");
+  }
+
+  // 5. ERROR_SPIKE
+  const diagnostics = getDiagnosticsEvents(events);
+  if (diagnostics.length >= 2) {
+    const delta = diagnostics[diagnostics.length - 1].errors - diagnostics[diagnostics.length - 2].errors;
+    if (delta > 0 && diagnostics[diagnostics.length - 1].errors >= 3) {
+      codes.push("ERROR_SPIKE: Errors spiked. Revert last chunk or isolate.");
+    }
+  }
+
+  return codes.slice(0, 3);
+}
 // --- Public API ----------------------------------------------------------------
 
 /**
@@ -322,16 +378,17 @@ export function calculateNextState(
   const trajectory = [...prevState.trajectory, point].slice(-50);
 
   return {
-    leverage,
-    progress,
-    cost,
-    similarity,
-    drift,
-    mode,
-    intent_pred,
-    intent_confidence,
-    evidence,
-    nudge,
-    trajectory,
-  };
+  leverage,
+  progress,
+  cost,
+  similarity,
+  drift,
+  mode,
+  intent_pred,
+  intent_confidence,
+  evidence,
+  nudge,
+  trajectory,
+  explanationCodes: buildExplanationCodes(cost, similarity, drift, progress, mode, events),  // ← NEW
+};
 }

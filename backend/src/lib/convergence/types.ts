@@ -74,6 +74,7 @@ export interface OptimizerState {
   evidence: OptimizerEvidence[];
   nudge: { kind: string; message: string } | null;
   trajectory: OptimizerTrajectoryPoint[];
+  explanationCodes: string[];
 }
 
 /** Default initial state for the first frame. */
@@ -89,4 +90,5 @@ export const INITIAL_OPTIMIZER_STATE: OptimizerState = {
   evidence: [],
   nudge: null,
   trajectory: [],
+  explanationCodes: [],
 };
