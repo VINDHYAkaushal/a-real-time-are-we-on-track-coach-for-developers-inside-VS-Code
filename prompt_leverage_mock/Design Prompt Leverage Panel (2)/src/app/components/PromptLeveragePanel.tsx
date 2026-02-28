@@ -422,12 +422,9 @@ export function PromptLeveragePanel(props: PromptLeveragePanelProps) {
                 role="menu"
                 className="absolute right-0 mt-1 w-full rounded-md border border-zinc-800 bg-zinc-950/95 shadow-xl overflow-hidden"
               >
-                {([
-                  ["metrics", "Metrics"],
-                  ["tuning", "Tuning"],
-                  ["questions", "Questions"],
-                ] as Array<[TabType, string]>).map(([k, lbl]) => {
+                {(["metrics", "tuning", "questions"] as TabType[]).map((k) => {
                   const active = activeTab === k;
+                  const lbl = k === "tuning" ? "Tuning" : k === "questions" ? "Questions" : "Metrics";
                   return (
                     <button
                       key={k}
@@ -440,7 +437,7 @@ export function PromptLeveragePanel(props: PromptLeveragePanelProps) {
                       className={`w-full px-3 py-2 text-left text-[11px] font-mono flex items-center justify-between ${
                         active
                           ? "bg-emerald-500/10 text-emerald-100"
-                          : "text-zinc-200 hover:bg-zinc-900/60"
+                          : "text-zinc-100 hover:bg-zinc-900/60"
                       }`}
                     >
                       <span>{lbl}</span>

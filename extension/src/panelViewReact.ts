@@ -24,8 +24,14 @@ export function renderPromptLeverageHtml(opts: {
   const n = nonce();
 
   const root = vscode.Uri.joinPath(opts.extensionUri, "media", "prompt-leverage-panel");
-  const cssUri = opts.webview.asWebviewUri(vscode.Uri.joinPath(root, "assets", "panel.css"));
-  const jsUri = opts.webview.asWebviewUri(vscode.Uri.joinPath(root, "assets", "panel.js"));
+  // Cache-bust webview assets during dev/reload cycles.
+  // VS Code webviews can aggressively cache resources with stable URLs.
+  const cssUri = opts.webview
+    .asWebviewUri(vscode.Uri.joinPath(root, "assets", "panel.css"))
+    .with({ query: `v=${n}` });
+  const jsUri = opts.webview
+    .asWebviewUri(vscode.Uri.joinPath(root, "assets", "panel.js"))
+    .with({ query: `v=${n}` });
 
   // Allow emotion/shadcn to inject styles at runtime.
   const csp = [
