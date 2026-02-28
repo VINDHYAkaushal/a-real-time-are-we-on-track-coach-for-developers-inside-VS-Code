@@ -183,7 +183,7 @@ export function renderPromptLeverageHtml(opts?: { variant?: "view" | "hud" }) {
 
       <div id="panel" class="panel">
         <div class="hdr">
-          <div class="brand">DEVPULSE</div>
+          <div class="brand">sploink</div>
           <div class="hdrRight">
             <div class="status">
               <div id="statusDot" class="dot"></div>

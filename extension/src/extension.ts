@@ -59,6 +59,244 @@ export function activate(context: vscode.ExtensionContext) {
   let lastOptimizerSnapshotAtMs = 0;
   let lastOptimizerSnapshotMode: SessionMode | null = null;
   let lastOptimizerSnapshotValidation: OptimizerState["validation"]["kind"] | null = null;
+  let lastConvergenceSmoothed: number | null = null;
+  let lastMomentumSmoothed: number | null = null;
+
+  const CANONICAL_PRESET_ID = "balanced_v2";
+
+  type TuningPresetId = "balanced_v2" | "stable" | "reactive" | "legacy";
+  type SignalMomentum = {
+    baseClean: number; // 0..100
+    baseDirty: number; // 0..100
+    cleanBonus: number; // 0..30
+    center: number; // 0..100
+    contrast: number; // 50..300 (205 => 2.05)
+    smoothingAlpha: number; // 5..80
+    roundingStepTenths: number; // 0..10
+  };
+  type SignalConvergence = {
+    gain: number; // 50..400 (220 => 2.2)
+    knee: number; // 0..100
+    similarityWindowSteps: number; // 3..12
+    similarityWeight: number; // 0..300 (160 => 1.6)
+    stalenessWeightIdle: number; // 0..200 (90 => 0.9)
+    stalenessWeightExecuting: number; // 0..200 (35 => 0.35)
+    smoothingAlpha: number; // 5..80
+  };
+  type DetectorTuning = {
+    sensitivity: number; // 0..100
+    blend: number; // 0..100
+    evidenceRequired: number; // 1..3
+    cooldownSec: number; // 5..180
+    stickiness: number; // 0..100
+    intervention: "gentle" | "medium" | "hard";
+  };
+  type Tuning = {
+    canonicalPresetId: string;
+    presetId: TuningPresetId;
+    signal: { momentum: SignalMomentum; convergence: SignalConvergence };
+    detector: DetectorTuning;
+  };
+
+  const clampInt = (x: unknown, lo: number, hi: number, fallback: number) => {
+    const n = typeof x === "number" ? x : typeof x === "string" ? Number(x) : NaN;
+    if (!Number.isFinite(n)) return fallback;
+    return Math.max(lo, Math.min(hi, Math.round(n)));
+  };
+
+  const clampNum = (x: unknown, lo: number, hi: number, fallback: number) => {
+    const n = typeof x === "number" ? x : typeof x === "string" ? Number(x) : NaN;
+    if (!Number.isFinite(n)) return fallback;
+    return Math.max(lo, Math.min(hi, n));
+  };
+
+  const PRESETS: Record<TuningPresetId, Omit<Tuning, "presetId">> = {
+    balanced_v2: {
+      canonicalPresetId: CANONICAL_PRESET_ID,
+      signal: {
+        momentum: {
+          baseClean: 42,
+          baseDirty: 20,
+          cleanBonus: 3,
+          center: 58,
+          contrast: 205,
+          smoothingAlpha: 30,
+          roundingStepTenths: 1,
+        },
+        convergence: {
+          gain: 220,
+          knee: 55,
+          similarityWindowSteps: 6,
+          similarityWeight: 160,
+          stalenessWeightIdle: 90,
+          stalenessWeightExecuting: 35,
+          smoothingAlpha: 25,
+        },
+      },
+      detector: {
+        sensitivity: 55,
+        blend: 45,
+        evidenceRequired: 2,
+        cooldownSec: 20,
+        stickiness: 55,
+        intervention: "medium",
+      },
+    },
+    stable: {
+      canonicalPresetId: CANONICAL_PRESET_ID,
+      signal: {
+        momentum: {
+          baseClean: 38,
+          baseDirty: 18,
+          cleanBonus: 2,
+          center: 58,
+          contrast: 165,
+          smoothingAlpha: 20,
+          roundingStepTenths: 2,
+        },
+        convergence: {
+          gain: 200,
+          knee: 55,
+          similarityWindowSteps: 9,
+          similarityWeight: 175,
+          stalenessWeightIdle: 110,
+          stalenessWeightExecuting: 45,
+          smoothingAlpha: 18,
+        },
+      },
+      detector: {
+        sensitivity: 35,
+        blend: 35,
+        evidenceRequired: 2,
+        cooldownSec: 35,
+        stickiness: 75,
+        intervention: "gentle",
+      },
+    },
+    reactive: {
+      canonicalPresetId: CANONICAL_PRESET_ID,
+      signal: {
+        momentum: {
+          baseClean: 40,
+          baseDirty: 18,
+          cleanBonus: 3,
+          center: 58,
+          contrast: 235,
+          smoothingAlpha: 45,
+          roundingStepTenths: 0,
+        },
+        convergence: {
+          gain: 260,
+          knee: 55,
+          similarityWindowSteps: 5,
+          similarityWeight: 140,
+          stalenessWeightIdle: 80,
+          stalenessWeightExecuting: 28,
+          smoothingAlpha: 35,
+        },
+      },
+      detector: {
+        sensitivity: 75,
+        blend: 60,
+        evidenceRequired: 1,
+        cooldownSec: 12,
+        stickiness: 40,
+        intervention: "hard",
+      },
+    },
+    legacy: {
+      canonicalPresetId: CANONICAL_PRESET_ID,
+      signal: {
+        momentum: {
+          baseClean: 50,
+          baseDirty: 22,
+          cleanBonus: 7,
+          center: 58,
+          contrast: 175,
+          smoothingAlpha: 35,
+          roundingStepTenths: 1,
+        },
+        convergence: {
+          gain: 220,
+          knee: 55,
+          similarityWindowSteps: 5,
+          similarityWeight: 160,
+          stalenessWeightIdle: 90,
+          stalenessWeightExecuting: 35,
+          smoothingAlpha: 25,
+        },
+      },
+      detector: {
+        sensitivity: 50,
+        blend: 45,
+        evidenceRequired: 2,
+        cooldownSec: 20,
+        stickiness: 55,
+        intervention: "medium",
+      },
+    },
+  };
+
+  function loadTuning(): Tuning {
+    const c = cfg();
+    // Backward compat: detector.preset, else tuning.preset.
+    const presetRaw = c.get<string>("detector.preset") ?? c.get<string>("tuning.preset") ?? CANONICAL_PRESET_ID;
+    const presetId: TuningPresetId =
+      presetRaw === "stable" || presetRaw === "reactive" || presetRaw === "legacy" || presetRaw === "balanced_v2"
+        ? presetRaw
+        : "balanced_v2";
+    const base = PRESETS[presetId] ?? PRESETS.balanced_v2;
+
+    const getNum = (key: string) => c.get<number>(key);
+
+    // Signal tuning (new keys preferred)
+    const m = base.signal.momentum;
+    const momentum: SignalMomentum = {
+      baseClean: clampInt(getNum("signal.momentum.baseClean"), 0, 100, m.baseClean),
+      baseDirty: clampInt(getNum("signal.momentum.baseDirty"), 0, 100, m.baseDirty),
+      cleanBonus: clampInt(getNum("signal.momentum.cleanBonus"), 0, 30, m.cleanBonus),
+      center: clampInt(getNum("signal.momentum.center"), 0, 100, m.center),
+      contrast: clampInt(getNum("signal.momentum.contrast"), 50, 300, m.contrast),
+      smoothingAlpha: clampInt(getNum("signal.momentum.smoothingAlpha"), 5, 80, m.smoothingAlpha),
+      roundingStepTenths: clampInt(getNum("signal.momentum.roundingStepTenths"), 0, 10, m.roundingStepTenths),
+    };
+    const conv = base.signal.convergence;
+    const convergence: SignalConvergence = {
+      gain: clampInt(getNum("signal.convergence.gain"), 50, 400, conv.gain),
+      knee: clampInt(getNum("signal.convergence.knee"), 0, 100, conv.knee),
+      similarityWindowSteps: clampInt(getNum("signal.convergence.similarityWindowSteps"), 3, 12, conv.similarityWindowSteps),
+      similarityWeight: clampInt(getNum("signal.convergence.similarityWeight"), 0, 300, conv.similarityWeight),
+      stalenessWeightIdle: clampInt(getNum("signal.convergence.stalenessWeightIdle"), 0, 200, conv.stalenessWeightIdle),
+      stalenessWeightExecuting: clampInt(getNum("signal.convergence.stalenessWeightExecuting"), 0, 200, conv.stalenessWeightExecuting),
+      smoothingAlpha: clampInt(getNum("signal.convergence.smoothingAlpha"), 5, 80, conv.smoothingAlpha),
+    };
+
+    // Detector tuning (new keys preferred; fallback to deprecated tuning.*)
+    const d = base.detector;
+    const detector: DetectorTuning = {
+      sensitivity: clampInt(getNum("detector.sensitivity") ?? c.get("tuning.sensitivity"), 0, 100, d.sensitivity),
+      blend: clampInt(getNum("detector.blend") ?? c.get("tuning.blend"), 0, 100, d.blend),
+      evidenceRequired: clampInt(getNum("detector.evidenceRequired") ?? c.get("tuning.evidenceRequired"), 1, 3, d.evidenceRequired),
+      cooldownSec: clampInt(getNum("detector.cooldownSec") ?? c.get("tuning.cooldownSec"), 5, 180, d.cooldownSec),
+      stickiness: clampInt(getNum("detector.stickiness") ?? c.get("tuning.stickiness"), 0, 100, d.stickiness),
+      intervention:
+        ((c.get<string>("detector.intervention") ??
+          c.get<string>("tuning.intervention")) === "gentle" ||
+        (c.get<string>("detector.intervention") ??
+          c.get<string>("tuning.intervention")) === "medium" ||
+        (c.get<string>("detector.intervention") ??
+          c.get<string>("tuning.intervention")) === "hard"
+          ? ((c.get<string>("detector.intervention") ?? c.get<string>("tuning.intervention")) as any)
+          : d.intervention) ?? d.intervention,
+    };
+
+    return {
+      presetId,
+      canonicalPresetId: base.canonicalPresetId,
+      signal: { momentum, convergence },
+      detector,
+    };
+  }
 
   type LocalGoal = {
     name: string;
@@ -614,6 +852,7 @@ export function activate(context: vscode.ExtensionContext) {
   }
 
   function computeState(): OptimizerState {
+    const tuning = loadTuning();
     const tail = steps.slice(-5);
     const latest = steps[steps.length - 1];
     const prev = steps.length >= 2 ? steps[steps.length - 2] : null;
@@ -668,7 +907,9 @@ export function activate(context: vscode.ExtensionContext) {
     const leverage = cost > 0 ? progress / cost : progress > 0 ? 1 : 0;
 
     // similarity: how "stuck" the failure signature is across the recent window.
-    const sigs = tail.map((s) => s.signature).filter(Boolean);
+    const tailN = clampInt(tuning.signal.convergence.similarityWindowSteps, 3, 12, 6);
+    const tailForSim = steps.slice(-tailN);
+    const sigs = tailForSim.map((s) => s.signature).filter(Boolean);
     let similarity = 0;
     if (sigs.length) {
       const counts = new Map<string, number>();
@@ -721,16 +962,24 @@ export function activate(context: vscode.ExtensionContext) {
     const files01 = clamp01(Math.log1p(Math.max(0, filesTouched)) / Math.log1p(8));
     const construction01 = clamp01(0.55 * files01 + 0.45 * bgLocality01);
 
-    const stalenessWeight = isClean && workPhase === "executing" ? 0.35 : 0.9;
+    // Convergence (signal): staleness penalty weights
+    const stalenessWeight =
+      workPhase === "executing"
+        ? clampNum(tuning.signal.convergence.stalenessWeightExecuting / 100, 0, 2, 0.35)
+        : clampNum(tuning.signal.convergence.stalenessWeightIdle / 100, 0, 2, 0.9);
 
     // "Probability of converging" — 0..1 score.
     // Higher leverage increases it; high similarity (stuck signatures) decreases it.
-    let pConverging = clamp01(
+    const gain = clampNum(tuning.signal.convergence.gain / 100, 0.5, 6, 2.2);
+    const knee = clampNum(tuning.signal.convergence.knee / 100, 0, 1, 0.55);
+    const simWeight = clampNum(tuning.signal.convergence.similarityWeight / 100, 0, 6, 1.6);
+
+    let pConvergingRaw = clamp01(
       sigmoid(
-        2.2 * (rollingLeverage - 0.55) + // main positive driver
+        gain * (rollingLeverage - knee) + // main positive driver
           0.35 * (progress - 0.1) - // small extra lift when progress exists
-          (isClean ? 0.55 * (construction01 - 0.4) : 0) - // greenfield system-building lift
-          1.6 * similarity - // being stuck is bad
+          (isClean ? 0.55 * (construction01 - 0.4) : 0) + // greenfield system-building lift (canonical v2)
+          -simWeight * similarity - // being stuck is bad
           0.25 * cost - // expensive steps reduce confidence
           stalenessWeight * validationStaleness, // if you're churning without validating, confidence should decay
       ),
@@ -745,9 +994,9 @@ export function activate(context: vscode.ExtensionContext) {
 
     // Keep greenfield building high-confidence after a recent checkpoint.
     if (isClean) {
-      if (testsFresh) pConverging = Math.max(pConverging, CLEAN_TESTS_GREEN_P_FLOOR);
-      else if (validatedFresh) pConverging = Math.max(pConverging, CLEAN_VALIDATED_P_FLOOR);
-      else if (softFresh) pConverging = Math.max(pConverging, CLEAN_SOFT_VALIDATED_P_FLOOR);
+      if (testsFresh) pConvergingRaw = Math.max(pConvergingRaw, CLEAN_TESTS_GREEN_P_FLOOR);
+      else if (validatedFresh) pConvergingRaw = Math.max(pConvergingRaw, CLEAN_VALIDATED_P_FLOOR);
+      else if (softFresh) pConvergingRaw = Math.max(pConvergingRaw, CLEAN_SOFT_VALIDATED_P_FLOOR);
     }
 
     const validation: OptimizerState["validation"] = (() => {
@@ -760,22 +1009,48 @@ export function activate(context: vscode.ExtensionContext) {
     const evidenceLevel: OptimizerState["evidenceLevel"] =
       validation.kind === "tests_green" ? "tests_green" : validation.kind === "validated" ? "validated" : "provisional";
 
-    const actionRecommendation: OptimizerState["actionRecommendation"] = (() => {
-      if (mode === "Looping") return "checkpoint_now";
-      // If we have errors, prefer checkpointing earlier.
-      if (!isClean && mode === "Drifting") return "checkpoint_now";
-      if (!isClean && typeof pConverging === "number" && Number.isFinite(pConverging) && pConverging < 0.5) return "checkpoint_now";
+    // Convergence smoothing for the panel trend (signal knob)
+    const alpha = clampNum(tuning.signal.convergence.smoothingAlpha / 100, 0.05, 0.8, 0.25);
+    const pConverging =
+      lastConvergenceSmoothed === null ? pConvergingRaw : alpha * pConvergingRaw + (1 - alpha) * lastConvergenceSmoothed;
+    lastConvergenceSmoothed = pConverging;
 
+    // Detector/UX knobs (do not change the underlying signals)
+    const detSens01 = clamp01(tuning.detector.sensitivity / 100);
+    const blend01 = clamp01(tuning.detector.blend / 100);
+    const evidenceRequired = clampInt(tuning.detector.evidenceRequired, 1, 3, 2);
+    const stickiness01 = clamp01(tuning.detector.stickiness / 100);
+
+    const driverFlags = {
+      highChurn: churn >= 900,
+      stale: validationStaleness >= 0.55,
+      stuck: similarity >= 0.65,
+      errors: !isClean,
+    };
+    const activeDrivers = Object.values(driverFlags).filter(Boolean).length;
+    const enoughEvidence = activeDrivers >= evidenceRequired;
+
+    // Composite warning score (policy only): blend smoothed convergence with latest momentum
+    const momentumLatest01 = clamp01(((localGoals[currentGoalIndex]?.leverageTrend?.slice(-1)[0] ?? 0) as number) / 100);
+    const composite01 = clamp01((1 - blend01) * pConverging + blend01 * momentumLatest01);
+
+    // Higher sensitivity => warn earlier (higher threshold)
+    const checkpointThresh = clampNum(0.42 + (detSens01 - 0.5) * 0.20, 0.28, 0.62, 0.42);
+    const clearThresh = clampNum(0.55 + stickiness01 * 0.25, 0.55, 0.80, 0.68);
+
+    const actionRecommendation: OptimizerState["actionRecommendation"] = (() => {
       // Clean + executing is usually constructive in agent mode; keep it provisional but don't nag.
       if (isClean && workPhase === "executing" && evidenceLevel === "provisional") return "keep_coding";
-
-      // If clean but idle and we have no evidence, nudge for a checkpoint.
-      if (isClean && workPhase === "idle" && validation.kind === "none" && validationStaleness > 0.35) return "checkpoint_now";
-
-      if (mode === "Drifting" && validation.kind === "none") return "checkpoint_now";
-      if (typeof pConverging === "number" && Number.isFinite(pConverging) && pConverging < 0.4) return "checkpoint_now";
+      if (!enoughEvidence) return "keep_coding";
+      if (composite01 < checkpointThresh) return "checkpoint_now";
       return "keep_coding";
     })();
+
+    // Stickiness (detector policy): keep Looping unless we've clearly recovered.
+    if (lastMode === "Looping" && composite01 < clearThresh) {
+      mode = "Looping";
+    }
+
     return {
       mode,
       actionRecommendation,
@@ -783,6 +1058,7 @@ export function activate(context: vscode.ExtensionContext) {
       evidenceLevel,
       iteration: iterationSinceAcceptance,
       rollingLeverage,
+      pConvergingRaw,
       pConverging,
       validation,
       globalIntent,
@@ -794,6 +1070,12 @@ export function activate(context: vscode.ExtensionContext) {
       note,
       trajectory,
       backgroundTrackingEnabled: bgEnabled,
+      tuning: {
+        canonicalPresetId: tuning.canonicalPresetId,
+        presetId: tuning.presetId,
+        signal: tuning.signal,
+        detector: tuning.detector,
+      },
     };
   }
 
@@ -1021,7 +1303,7 @@ export function activate(context: vscode.ExtensionContext) {
 
     // trajectory point (compute AFTER soft validation so the displayed bars match the floor)
     const state = computeState();
-    trajectory = [...trajectory, { step: trajectory.length + 1, p: state.pConverging, mode: state.mode }].slice(-40);
+    trajectory = [...trajectory, { step: trajectory.length + 1, p: state.pConverging, pRaw: state.pConvergingRaw, mode: state.mode }].slice(-40);
     const cur = localGoals[currentGoalIndex] ?? null;
     if (cur) {
       const p = typeof state.pConverging === "number" ? state.pConverging : 0;
@@ -1033,7 +1315,20 @@ export function activate(context: vscode.ExtensionContext) {
       const filesTouched = typeof (editor as any).filesTouched === "number" ? (editor as any).filesTouched : 0;
       if (churn > 0 || filesTouched > 0) {
         const isClean = (diag.errors ?? 0) === 0 && (diag.warnings ?? 0) === 0;
-        const base = isClean ? 0.50 : 0.22;
+        const mt = state.tuning?.signal?.momentum ?? null;
+        const baseClean01 = clampNum(((mt?.baseClean ?? 42) / 100), 0, 1, 0.42);
+        const baseDirty01 = clampNum(((mt?.baseDirty ?? 20) / 100), 0, 1, 0.20);
+        const cleanBonus01 = clampNum(((mt?.cleanBonus ?? 3) / 100), 0, 0.3, 0.03);
+        const center01 = clampNum(((mt?.center ?? 58) / 100), 0, 1, 0.58);
+        const contrast = clampNum(((mt?.contrast ?? 205) / 100), 0.5, 3.0, 2.05);
+        const momAlpha = clampNum(((mt?.smoothingAlpha ?? 30) / 100), 0.05, 0.8, 0.30);
+        const roundingStep = (() => {
+          const t = typeof mt?.roundingStepTenths === "number" ? mt.roundingStepTenths : 1;
+          const tenths = clampInt(t, 0, 10, 1);
+          return tenths <= 0 ? null : tenths / 10;
+        })();
+
+        const base = isClean ? baseClean01 : baseDirty01;
         const lev01 = clamp01((state.rollingLeverage ?? 0) / 0.75); // 0..1 (typical useful range)
         const cost01 = clamp01(state.cost ?? 0);
         const staleness01 = clamp01(state.validation?.ageMs ? (state.validation.ageMs / (3 * 60 * 1000)) : 1);
@@ -1055,13 +1350,17 @@ export function activate(context: vscode.ExtensionContext) {
             0.10 * (balance01 - 0.5) +
             0.10 * (files01 - 0.25) +
             0.08 * (diffuse01 - 0.2) +
-            (isClean ? 0.07 : 0),
+            (isClean ? cleanBonus01 : 0),
         );
         // Contrast curve: stretch mid-band differences for visible bar-to-bar variation.
-        const center = 0.58;
-        const contrasted01 = clamp01(center + (mom01 - center) * 1.75);
-        // Keep more resolution so small step-to-step changes remain visible.
-        const mom = Math.round(clamp(contrasted01 * 1000, 0, 1000)) / 10;
+        const contrasted01 = clamp01(center01 + (mom01 - center01) * contrast);
+        const smoothed01 =
+          lastMomentumSmoothed === null
+            ? contrasted01
+            : momAlpha * contrasted01 + (1 - momAlpha) * lastMomentumSmoothed;
+        lastMomentumSmoothed = smoothed01;
+        let mom = clamp(smoothed01 * 100, 0, 100);
+        if (roundingStep) mom = Math.round(mom / roundingStep) * roundingStep;
         cur.leverageTrend = [...cur.leverageTrend, mom].slice(-40);
       }
     }
@@ -1499,6 +1798,51 @@ export function activate(context: vscode.ExtensionContext) {
       ignoredUntilTs = Date.now() + 10 * 60 * 1000;
       push({ ts: nowIso(), type: "NUDGE_DISMISSED", payload: { kind: "LOOP_WARNING", source: "panel" } });
       vscode.window.showInformationMessage("Prompt Leverage: nudges snoozed for 10 minutes.");
+    }),
+  );
+
+  // Panel tuning (webview → settings)
+  context.subscriptions.push(
+    vscode.commands.registerCommand("promptLeverage.setTuning", async (arg: unknown) => {
+      const key = typeof (arg as any)?.key === "string" ? String((arg as any).key) : "";
+      const value = (arg as any)?.value;
+      if (!key) return;
+      const allowed = new Set([
+        // Signal (Momentum)
+        "signal.momentum.baseClean",
+        "signal.momentum.baseDirty",
+        "signal.momentum.cleanBonus",
+        "signal.momentum.center",
+        "signal.momentum.contrast",
+        "signal.momentum.smoothingAlpha",
+        "signal.momentum.roundingStepTenths",
+        // Signal (Convergence)
+        "signal.convergence.gain",
+        "signal.convergence.knee",
+        "signal.convergence.similarityWindowSteps",
+        "signal.convergence.similarityWeight",
+        "signal.convergence.stalenessWeightIdle",
+        "signal.convergence.stalenessWeightExecuting",
+        "signal.convergence.smoothingAlpha",
+        // Detector/UX
+        "detector.sensitivity",
+        "detector.blend",
+        "detector.evidenceRequired",
+        "detector.cooldownSec",
+        "detector.stickiness",
+        "detector.intervention",
+      ]);
+      if (!allowed.has(key)) return;
+      await cfg().update(key, value, vscode.ConfigurationTarget.Workspace);
+      publish();
+    }),
+  );
+  context.subscriptions.push(
+    vscode.commands.registerCommand("promptLeverage.setTuningPreset", async (arg: unknown) => {
+      const presetId = typeof (arg as any)?.presetId === "string" ? String((arg as any).presetId) : "";
+      if (!presetId) return;
+      await cfg().update("detector.preset", presetId, vscode.ConfigurationTarget.Workspace);
+      publish();
     }),
   );
 

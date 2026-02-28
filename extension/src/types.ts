@@ -31,7 +31,10 @@ export type OptimizerState = {
   evidenceLevel: "provisional" | "validated" | "tests_green";
   iteration: number;
   rollingLeverage: number;
-  pConverging: number; // 0..1, probability-like score
+  // Convergence: raw model score + display score.
+  // `pConvergingRaw` is the underlying signal; `pConverging` may be smoothed for stability.
+  pConvergingRaw: number; // 0..1, probability-like score
+  pConverging: number; // 0..1 (may be smoothed)
   validation: {
     kind: "tests_green" | "validated" | "soft" | "none";
     ageMs: number | null;
@@ -43,7 +46,39 @@ export type OptimizerState = {
   progress: number; // 0..1
   cost: number; // 0..1 (normalized churn)
   note: string;
-  trajectory: Array<{ step: number; p: number; mode: SessionMode }>;
+  trajectory: Array<{ step: number; p: number; pRaw?: number; mode: SessionMode }>;
   backgroundTrackingEnabled: boolean;
+  tuning?: {
+    canonicalPresetId: string;
+    presetId: string;
+    signal: {
+      momentum: {
+        baseClean: number;
+        baseDirty: number;
+        cleanBonus: number;
+        center: number;
+        contrast: number;
+        smoothingAlpha: number;
+        roundingStepTenths: number;
+      };
+      convergence: {
+        gain: number;
+        knee: number;
+        similarityWindowSteps: number;
+        similarityWeight: number;
+        stalenessWeightIdle: number;
+        stalenessWeightExecuting: number;
+        smoothingAlpha: number;
+      };
+    };
+    detector: {
+      sensitivity: number;
+      blend: number;
+      evidenceRequired: number; // 1..3
+      cooldownSec: number;
+      stickiness: number;
+      intervention: "gentle" | "medium" | "hard";
+    };
+  };
 };
 

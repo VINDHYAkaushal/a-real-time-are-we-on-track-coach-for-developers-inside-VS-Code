@@ -7,6 +7,8 @@ type PromptLeverageWebviewMsg =
   | { type: "insert"; text: string }
   | { type: "ignore" }
   | { type: "toggleBackground" }
+  | { type: "setTuning"; key: string; value: unknown }
+  | { type: "setTuningPreset"; presetId: string }
   | { type: "collapse" };
 
 function nonce() {
@@ -109,6 +111,15 @@ export class PromptLeverageViewProvider implements vscode.WebviewViewProvider {
       }
       if (type === "toggleBackground") {
         vscode.commands.executeCommand("promptLeverage.toggleBackgroundTracking");
+      }
+      if (type === "setTuning") {
+        const key = typeof (msg as any).key === "string" ? (msg as any).key : "";
+        const value = (msg as any).value;
+        if (key) vscode.commands.executeCommand("promptLeverage.setTuning", { key, value });
+      }
+      if (type === "setTuningPreset") {
+        const presetId = typeof (msg as any).presetId === "string" ? (msg as any).presetId : "";
+        if (presetId) vscode.commands.executeCommand("promptLeverage.setTuningPreset", { presetId });
       }
       if (type === "collapse") {
         vscode.commands.executeCommand("workbench.action.closeActiveEditor");

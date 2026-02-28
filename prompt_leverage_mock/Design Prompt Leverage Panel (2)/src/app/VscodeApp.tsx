@@ -12,11 +12,44 @@ type OptimizerState = {
   mode?: string;
   actionRecommendation?: "keep_coding" | "checkpoint_now";
   workPhase?: "executing" | "idle" | "checkpointing";
+  pConvergingRaw?: number;
   pConverging?: number;
   validation?: { kind?: string; ageMs?: number | null };
   trajectory?: Array<{ step?: number; p?: number; mode?: string }>;
   backgroundTrackingEnabled?: boolean;
   churn?: number;
+  tuning?: {
+    canonicalPresetId?: string;
+    presetId?: string;
+    signal?: {
+      momentum?: {
+        baseClean?: number;
+        baseDirty?: number;
+        cleanBonus?: number;
+        center?: number;
+        contrast?: number;
+        smoothingAlpha?: number;
+        roundingStepTenths?: number;
+      };
+      convergence?: {
+        gain?: number;
+        knee?: number;
+        similarityWindowSteps?: number;
+        similarityWeight?: number;
+        stalenessWeightIdle?: number;
+        stalenessWeightExecuting?: number;
+        smoothingAlpha?: number;
+      };
+    };
+    detector?: {
+      sensitivity?: number;
+      blend?: number;
+      evidenceRequired?: number;
+      cooldownSec?: number;
+      stickiness?: number;
+      intervention?: "gentle" | "medium" | "hard";
+    };
+  };
 };
 
 type PanelGoal = {
@@ -44,7 +77,7 @@ function contrastMidband01(pRaw: number) {
   // Display-only curve: stretch mid-band so the convergence trend has visible variance.
   // Keeps Direction based on raw p via pRaw field.
   const center = 0.58;
-  const k = 1.6;
+  const k = 1.2; // canonical v2: reduce visual jitter; tuning can override later
   const contrasted = clamp01(center + (pRaw - center) * k);
   // Never make lows look worse than the underlying score.
   return Math.max(clamp01(pRaw), contrasted);
@@ -97,6 +130,7 @@ export function VscodeApp() {
   const trend = Array.isArray(curGoal?.leverageTrend) ? curGoal!.leverageTrend : [];
   const momentum = trend.length ? Math.round(Number(trend[trend.length - 1]) || 0) : 0;
   const convergence = Math.round(clamp01(state?.pConverging) * 100);
+  const tuning = state?.tuning ?? null;
 
   const validationKind = state?.validation?.kind ?? "none";
   const validationAge = state?.validation?.ageMs ?? null;
@@ -157,8 +191,55 @@ export function VscodeApp() {
           modeStreak: null,
         },
         backgroundTrackingEnabled: bgEnabled,
+        tuning: {
+          canonicalPresetId: typeof tuning?.canonicalPresetId === "string" ? tuning.canonicalPresetId : "balanced_v2",
+          presetId: typeof tuning?.presetId === "string" ? tuning.presetId : "balanced_v2",
+          signal: {
+            momentum: {
+              baseClean: typeof tuning?.signal?.momentum?.baseClean === "number" ? tuning.signal.momentum.baseClean : 42,
+              baseDirty: typeof tuning?.signal?.momentum?.baseDirty === "number" ? tuning.signal.momentum.baseDirty : 20,
+              cleanBonus: typeof tuning?.signal?.momentum?.cleanBonus === "number" ? tuning.signal.momentum.cleanBonus : 3,
+              center: typeof tuning?.signal?.momentum?.center === "number" ? tuning.signal.momentum.center : 58,
+              contrast: typeof tuning?.signal?.momentum?.contrast === "number" ? tuning.signal.momentum.contrast : 205,
+              smoothingAlpha: typeof tuning?.signal?.momentum?.smoothingAlpha === "number" ? tuning.signal.momentum.smoothingAlpha : 30,
+              roundingStepTenths:
+                typeof tuning?.signal?.momentum?.roundingStepTenths === "number" ? tuning.signal.momentum.roundingStepTenths : 1,
+            },
+            convergence: {
+              gain: typeof tuning?.signal?.convergence?.gain === "number" ? tuning.signal.convergence.gain : 220,
+              knee: typeof tuning?.signal?.convergence?.knee === "number" ? tuning.signal.convergence.knee : 55,
+              similarityWindowSteps:
+                typeof tuning?.signal?.convergence?.similarityWindowSteps === "number" ? tuning.signal.convergence.similarityWindowSteps : 6,
+              similarityWeight:
+                typeof tuning?.signal?.convergence?.similarityWeight === "number" ? tuning.signal.convergence.similarityWeight : 160,
+              stalenessWeightIdle:
+                typeof tuning?.signal?.convergence?.stalenessWeightIdle === "number" ? tuning.signal.convergence.stalenessWeightIdle : 90,
+              stalenessWeightExecuting:
+                typeof tuning?.signal?.convergence?.stalenessWeightExecuting === "number"
+                  ? tuning.signal.convergence.stalenessWeightExecuting
+                  : 35,
+              smoothingAlpha:
+                typeof tuning?.signal?.convergence?.smoothingAlpha === "number" ? tuning.signal.convergence.smoothingAlpha : 25,
+            },
+          },
+          detector: {
+            sensitivity: typeof tuning?.detector?.sensitivity === "number" ? tuning.detector.sensitivity : 55,
+            blend: typeof tuning?.detector?.blend === "number" ? tuning.detector.blend : 45,
+            evidenceRequired: typeof tuning?.detector?.evidenceRequired === "number" ? tuning.detector.evidenceRequired : 2,
+            cooldownSec: typeof tuning?.detector?.cooldownSec === "number" ? tuning.detector.cooldownSec : 20,
+            stickiness: typeof tuning?.detector?.stickiness === "number" ? tuning.detector.stickiness : 55,
+            intervention:
+              tuning?.detector?.intervention === "gentle" ||
+              tuning?.detector?.intervention === "medium" ||
+              tuning?.detector?.intervention === "hard"
+                ? tuning.detector.intervention
+                : "medium",
+          },
+        },
       }}
       onToggleBackground={() => vscodeApi?.postMessage({ type: "toggleBackground" })}
+      onSetTuning={(key, value) => vscodeApi?.postMessage({ type: "setTuning", key, value })}
+      onSetPreset={(presetId) => vscodeApi?.postMessage({ type: "setTuningPreset", presetId })}
     />
   );
 }

@@ -62,6 +62,157 @@
           "default": false,
           "description": "Opt-in: track file changes outside the active editor (local diffing only; never uploads code).",
           "scope": "resource"
+        },
+
+        "promptLeverage.signal.momentum.baseClean": {
+          "type": "number",
+          "default": 42,
+          "description": "Momentum (signal): baseline when diagnostics are clean (0-100)."
+        },
+        "promptLeverage.signal.momentum.baseDirty": {
+          "type": "number",
+          "default": 20,
+          "description": "Momentum (signal): baseline when diagnostics are not clean (0-100)."
+        },
+        "promptLeverage.signal.momentum.cleanBonus": {
+          "type": "number",
+          "default": 3,
+          "description": "Momentum (signal): extra boost when clean (0-30)."
+        },
+        "promptLeverage.signal.momentum.center": {
+          "type": "number",
+          "default": 58,
+          "description": "Momentum (signal): contrast curve center (0-100)."
+        },
+        "promptLeverage.signal.momentum.contrast": {
+          "type": "number",
+          "default": 205,
+          "description": "Momentum (signal): contrast amount (50-300). 205 = 2.05x."
+        },
+        "promptLeverage.signal.momentum.smoothingAlpha": {
+          "type": "number",
+          "default": 30,
+          "description": "Momentum (signal): EMA smoothing alpha (5-80). Higher = more responsive."
+        },
+        "promptLeverage.signal.momentum.roundingStepTenths": {
+          "type": "number",
+          "default": 1,
+          "description": "Momentum (signal): rounding step in tenths (0-10). 1 = 0.1; 0 disables rounding."
+        },
+
+        "promptLeverage.signal.convergence.gain": {
+          "type": "number",
+          "default": 220,
+          "description": "Convergence (signal): sigmoid gain (50-400). 220 = 2.2x."
+        },
+        "promptLeverage.signal.convergence.knee": {
+          "type": "number",
+          "default": 55,
+          "description": "Convergence (signal): knee point for leverage (0-100). 55 = 0.55."
+        },
+        "promptLeverage.signal.convergence.similarityWindowSteps": {
+          "type": "number",
+          "default": 6,
+          "description": "Convergence (signal): number of recent steps used for similarity (3-12)."
+        },
+        "promptLeverage.signal.convergence.similarityWeight": {
+          "type": "number",
+          "default": 160,
+          "description": "Convergence (signal): penalty weight for being stuck (0-300). 160 = 1.6."
+        },
+        "promptLeverage.signal.convergence.stalenessWeightIdle": {
+          "type": "number",
+          "default": 90,
+          "description": "Convergence (signal): staleness penalty when idle (0-200). 90 = 0.9."
+        },
+        "promptLeverage.signal.convergence.stalenessWeightExecuting": {
+          "type": "number",
+          "default": 35,
+          "description": "Convergence (signal): staleness penalty when executing (0-200). 35 = 0.35."
+        },
+        "promptLeverage.signal.convergence.smoothingAlpha": {
+          "type": "number",
+          "default": 25,
+          "description": "Convergence (signal): EMA smoothing alpha (5-80). Higher = more responsive."
+        },
+
+        "promptLeverage.detector.preset": {
+          "type": "string",
+          "default": "balanced_v2",
+          "description": "Detector/UX: preset for warning behavior (canonical default is balanced_v2)."
+        },
+        "promptLeverage.detector.sensitivity": {
+          "type": "number",
+          "default": 55,
+          "description": "Detector/UX: how jumpy warnings are (0-100). Higher warns earlier."
+        },
+        "promptLeverage.detector.blend": {
+          "type": "number",
+          "default": 45,
+          "description": "Detector/UX: blend between momentum vs convergence when deciding warnings (0-100)."
+        },
+        "promptLeverage.detector.evidenceRequired": {
+          "type": "number",
+          "default": 2,
+          "description": "Detector/UX: independent signals required to agree before warning (1-3)."
+        },
+        "promptLeverage.detector.cooldownSec": {
+          "type": "number",
+          "default": 20,
+          "description": "Detector/UX: minimum seconds between interruptions."
+        },
+        "promptLeverage.detector.stickiness": {
+          "type": "number",
+          "default": 55,
+          "description": "Detector/UX: how long warnings stick once flagged (0-100)."
+        },
+        "promptLeverage.detector.intervention": {
+          "type": "string",
+          "enum": ["gentle", "medium", "hard"],
+          "default": "medium",
+          "description": "Detector/UX: how aggressive recommendations are."
+        },
+
+        "promptLeverage.tuning.preset": {
+          "type": "string",
+          "default": "balanced_v2",
+          "description": "Deprecated. Use promptLeverage.detector.preset."
+        },
+        "promptLeverage.tuning.sensitivity": {
+          "type": "number",
+          "default": 55,
+          "description": "Deprecated. Use promptLeverage.detector.sensitivity."
+        },
+        "promptLeverage.tuning.window": {
+          "type": "number",
+          "default": 55,
+          "description": "Deprecated."
+        },
+        "promptLeverage.tuning.blend": {
+          "type": "number",
+          "default": 45,
+          "description": "Deprecated. Use promptLeverage.detector.blend."
+        },
+        "promptLeverage.tuning.evidenceRequired": {
+          "type": "number",
+          "default": 2,
+          "description": "Deprecated. Use promptLeverage.detector.evidenceRequired."
+        },
+        "promptLeverage.tuning.cooldownSec": {
+          "type": "number",
+          "default": 20,
+          "description": "Deprecated. Use promptLeverage.detector.cooldownSec."
+        },
+        "promptLeverage.tuning.stickiness": {
+          "type": "number",
+          "default": 55,
+          "description": "Deprecated. Use promptLeverage.detector.stickiness."
+        },
+        "promptLeverage.tuning.intervention": {
+          "type": "string",
+          "enum": ["gentle", "medium", "hard"],
+          "default": "medium",
+          "description": "Deprecated. Use promptLeverage.detector.intervention."
         }
       }
     },

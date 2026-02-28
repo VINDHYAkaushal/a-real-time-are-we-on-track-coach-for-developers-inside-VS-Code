@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Tic Tac Toe — Sandbox</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main class="app">
+      <header class="header">
+        <div class="kicker">extension sandbox</div>
+        <h1>Tic Tac Toe</h1>
+        <p class="sub">Fast, clean, keyboard-friendly.</p>
+      </header>
+
+      <section class="panel" aria-label="Tic tac toe game">
+        <div class="topbar">
+          <div class="status">
+            <div class="statusLabel">Status</div>
+            <div id="statusValue" class="statusValue">X to move</div>
+          </div>
+
+          <div class="score">
+            <div class="scoreItem">
+              <div class="scoreLabel">X</div>
+              <div id="scoreX" class="scoreValue">0</div>
+            </div>
+            <div class="scoreItem">
+              <div class="scoreLabel">O</div>
+              <div id="scoreO" class="scoreValue">0</div>
+            </div>
+            <div class="scoreItem">
+              <div class="scoreLabel">Draw</div>
+              <div id="scoreD" class="scoreValue">0</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="boardWrap">
+          <div id="board" class="board" role="grid" aria-label="Board">
+            <button class="cell" data-i="0" role="gridcell" aria-label="Cell 1"></button>
+            <button class="cell" data-i="1" role="gridcell" aria-label="Cell 2"></button>
+            <button class="cell" data-i="2" role="gridcell" aria-label="Cell 3"></button>
+            <button class="cell" data-i="3" role="gridcell" aria-label="Cell 4"></button>
+            <button class="cell" data-i="4" role="gridcell" aria-label="Cell 5"></button>
+            <button class="cell" data-i="5" role="gridcell" aria-label="Cell 6"></button>
+            <button class="cell" data-i="6" role="gridcell" aria-label="Cell 7"></button>
+            <button class="cell" data-i="7" role="gridcell" aria-label="Cell 8"></button>
+            <button class="cell" data-i="8" role="gridcell" aria-label="Cell 9"></button>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button id="resetBtn" class="btn" type="button">Reset (R)</button>
+          <button id="newMatchBtn" class="btn btnMuted" type="button">New match</button>
+        </div>
+
+        <footer class="hint">
+          <span class="mono">Keys:</span> 1–9 (numpad layout), <span class="mono">R</span> reset
+        </footer>
+      </section>
+    </main>
+
+    <script src="./app.js"></script>
+  </body>
+</html>
+

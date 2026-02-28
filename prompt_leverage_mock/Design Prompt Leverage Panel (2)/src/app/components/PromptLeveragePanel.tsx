@@ -1,9 +1,12 @@
-import React, { useMemo, useState } from 'react';
-import { AlertTriangle, Activity, Clock, FolderOpen, TrendingUp, TrendingDown, Minus, HelpCircle } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangle, Activity, Clock, FolderOpen, TrendingUp, TrendingDown, Minus, HelpCircle, Wrench, Settings2 } from 'lucide-react';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
+import { Input } from "./ui/input";
+import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 
 type StatusType = 'EXECUTING' | 'IDLE' | 'CHECKPOINTING';
 type ModeType = 'on-track' | 'drifting' | 'thrashing';
-type TabType = 'metrics' | 'questions';
+type TabType = 'metrics' | 'tuning' | 'questions';
 
 interface DriverTile {
   icon: React.ReactNode;
@@ -30,16 +33,52 @@ export type PromptLeveragePanelModel = {
     modeStreak: number | null;
   };
   backgroundTrackingEnabled: boolean;
+  tuning?: {
+    canonicalPresetId: string;
+    presetId: string;
+    signal: {
+      momentum: {
+        baseClean: number;
+        baseDirty: number;
+        cleanBonus: number;
+        center: number;
+        contrast: number;
+        smoothingAlpha: number;
+        roundingStepTenths: number;
+      };
+      convergence: {
+        gain: number;
+        knee: number;
+        similarityWindowSteps: number;
+        similarityWeight: number;
+        stalenessWeightIdle: number;
+        stalenessWeightExecuting: number;
+        smoothingAlpha: number;
+      };
+    };
+    detector: {
+      sensitivity: number;
+      blend: number;
+      evidenceRequired: number;
+      cooldownSec: number;
+      stickiness: number;
+      intervention: "gentle" | "medium" | "hard";
+    };
+  };
 };
 
 interface PromptLeveragePanelProps {
   model?: PromptLeveragePanelModel;
   onToggleBackground?: () => void;
+  onSetTuning?: (key: string, value: unknown) => void;
+  onSetPreset?: (presetId: string) => void;
 }
 
 export function PromptLeveragePanel(props: PromptLeveragePanelProps) {
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [activeTab, setActiveTab] = useState<TabType>('metrics');
+  const [viewOpen, setViewOpen] = useState(false);
+  const viewRef = useRef<HTMLDivElement | null>(null);
   const model: PromptLeveragePanelModel = useMemo(
     () =>
       props.model ?? {
@@ -92,6 +131,38 @@ export function PromptLeveragePanel(props: PromptLeveragePanelProps) {
           modeStreak: 4,
         },
         backgroundTrackingEnabled: false,
+        tuning: {
+          canonicalPresetId: "balanced_v2",
+          presetId: "balanced_v2",
+          signal: {
+            momentum: {
+              baseClean: 42,
+              baseDirty: 20,
+              cleanBonus: 3,
+              center: 58,
+              contrast: 205,
+              smoothingAlpha: 30,
+              roundingStepTenths: 1,
+            },
+            convergence: {
+              gain: 220,
+              knee: 55,
+              similarityWindowSteps: 6,
+              similarityWeight: 160,
+              stalenessWeightIdle: 90,
+              stalenessWeightExecuting: 35,
+              smoothingAlpha: 25,
+            },
+          },
+          detector: {
+            sensitivity: 55,
+            blend: 45,
+            evidenceRequired: 2,
+            cooldownSec: 20,
+            stickiness: 55,
+            intervention: "medium",
+          },
+        },
       },
     [props.model],
   );
@@ -104,6 +175,48 @@ export function PromptLeveragePanel(props: PromptLeveragePanelProps) {
   const momentumMicro = model.momentumMicro;
   const trajectoryData = model.trajectoryData;
   const drivers = model.drivers;
+  const tuning = model.tuning ?? {
+    canonicalPresetId: "balanced_v2",
+    presetId: "balanced_v2",
+    signal: {
+      momentum: { baseClean: 42, baseDirty: 20, cleanBonus: 3, center: 58, contrast: 205, smoothingAlpha: 30, roundingStepTenths: 1 },
+      convergence: { gain: 220, knee: 55, similarityWindowSteps: 6, similarityWeight: 160, stalenessWeightIdle: 90, stalenessWeightExecuting: 35, smoothingAlpha: 25 },
+    },
+    detector: { sensitivity: 55, blend: 45, evidenceRequired: 2, cooldownSec: 20, stickiness: 55, intervention: "medium" as const },
+  };
+
+  const HelpTip = ({ text }: { text: string }) => (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          className="ml-1 inline-flex items-center justify-center w-4 h-4 rounded-full border border-zinc-700 text-zinc-400 hover:text-emerald-200 hover:border-emerald-500/40 transition-colors"
+          aria-label="Help"
+        >
+          ?
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="right" sideOffset={8} className="bg-zinc-950/95 text-zinc-100 border border-zinc-800">
+        {text}
+      </TooltipContent>
+    </Tooltip>
+  );
+
+  const Num = (props2: { k: string; v: number; min: number; max: number; step?: number }) => (
+    <Input
+      type="number"
+      className="h-8 text-[11px] bg-zinc-950/30 border-zinc-700 text-zinc-200"
+      value={props2.v}
+      min={props2.min}
+      max={props2.max}
+      step={props2.step ?? 1}
+      onChange={(e) => {
+        const n = Number(e.target.value);
+        if (!Number.isFinite(n)) return;
+        props.onSetTuning?.(props2.k, n);
+      }}
+    />
+  );
 
   const filesTouchedRecent = model.stats.filesTouchedRecent;
   const filesTouchedSession = model.stats.filesTouchedSession;
@@ -202,6 +315,27 @@ export function PromptLeveragePanel(props: PromptLeveragePanelProps) {
     }
   };
 
+  useEffect(() => {
+    if (!viewOpen) return;
+    const onDown = (e: MouseEvent) => {
+      const el = viewRef.current;
+      if (!el) return;
+      if (e.target instanceof Node && el.contains(e.target)) return;
+      setViewOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setViewOpen(false);
+    };
+    window.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [viewOpen]);
+
+  const viewLabel = activeTab === "tuning" ? "Tuning" : activeTab === "questions" ? "Questions" : "Metrics";
+
   if (isCollapsed) {
     return (
       <div className="w-8 h-full bg-zinc-950 border-l border-zinc-800 flex items-start justify-center pt-4">
@@ -220,7 +354,7 @@ export function PromptLeveragePanel(props: PromptLeveragePanelProps) {
       {/* 1️⃣ State Strip (Top 12-15%) */}
       <div className="px-2 py-2 border-b border-zinc-800">
         <div className="flex items-center justify-between mb-1.5">
-          <h2 className="text-xs font-medium text-emerald-400 tracking-wide">DEVpulse</h2>
+          <h2 className="text-xs font-medium text-emerald-400 tracking-wide">sploink</h2>
           <button
             onClick={() => setIsCollapsed(true)}
             className="text-zinc-600 hover:text-zinc-400 text-xs"
@@ -270,28 +404,53 @@ export function PromptLeveragePanel(props: PromptLeveragePanelProps) {
         </div>
 
         {/* Tab Navigation */}
-        <div className="flex gap-2">
-          <button
-            onClick={() => setActiveTab('metrics')}
-            className={`flex-1 px-2 py-1 text-[9px] uppercase tracking-wider rounded transition-all ${
-              activeTab === 'metrics'
-                ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'
-                : 'bg-zinc-900/50 text-zinc-500 border border-zinc-800 hover:text-zinc-400'
-            }`}
-          >
-            Metrics
-          </button>
-          <button
-            onClick={() => setActiveTab('questions')}
-            className={`flex-1 px-2 py-1 text-[9px] uppercase tracking-wider rounded transition-all flex items-center justify-center gap-1 ${
-              activeTab === 'questions'
-                ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'
-                : 'bg-zinc-900/50 text-zinc-500 border border-zinc-800 hover:text-zinc-400'
-            }`}
-          >
-            <HelpCircle className="w-3 h-3" />
-            Questions
-          </button>
+        <div className="flex items-center justify-between gap-2">
+          <div className="text-[9px] text-zinc-600 uppercase tracking-wider">View</div>
+          <div ref={viewRef} className="flex-1 relative">
+            <button
+              type="button"
+              onClick={() => setViewOpen((v) => !v)}
+              className="h-8 w-full px-2 py-1 text-[11px] font-mono rounded-md border border-zinc-800 bg-zinc-900/50 text-zinc-200 flex items-center justify-between"
+              aria-haspopup="menu"
+              aria-expanded={viewOpen ? "true" : "false"}
+            >
+              <span>{viewLabel}</span>
+              <span className="text-zinc-500">▾</span>
+            </button>
+            {viewOpen && (
+              <div
+                role="menu"
+                className="absolute right-0 mt-1 w-full rounded-md border border-zinc-800 bg-zinc-950/95 shadow-xl overflow-hidden"
+              >
+                {([
+                  ["metrics", "Metrics"],
+                  ["tuning", "Tuning"],
+                  ["questions", "Questions"],
+                ] as Array<[TabType, string]>).map(([k, lbl]) => {
+                  const active = activeTab === k;
+                  return (
+                    <button
+                      key={k}
+                      role="menuitem"
+                      type="button"
+                      onClick={() => {
+                        setActiveTab(k);
+                        setViewOpen(false);
+                      }}
+                      className={`w-full px-3 py-2 text-left text-[11px] font-mono flex items-center justify-between ${
+                        active
+                          ? "bg-emerald-500/10 text-emerald-100"
+                          : "text-zinc-200 hover:bg-zinc-900/60"
+                      }`}
+                    >
+                      <span>{lbl}</span>
+                      <span className={active ? "text-emerald-400" : "text-zinc-600"}>{active ? "✓" : ""}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -429,10 +588,176 @@ export function PromptLeveragePanel(props: PromptLeveragePanelProps) {
               )}
             </div>
 
+            {/* Tuning shortcut (no scrolling needed) */}
+            <div className="px-2 py-1.5 border-b border-zinc-800/50 flex items-center justify-between">
+              <div className="flex items-center gap-2 text-[9px]">
+                <span className="uppercase tracking-wider text-zinc-500">Tuning</span>
+                <span className="text-zinc-600">Preset</span>
+                <span className="px-2 py-0.5 rounded border border-zinc-800 bg-zinc-900/40 text-zinc-200">
+                  {tuning.presetId}
+                </span>
+                <span className="text-zinc-700">·</span>
+                <span className="text-zinc-600">canonical</span>
+                <span className="px-2 py-0.5 rounded border border-zinc-800 bg-zinc-900/40 text-zinc-300">
+                  {tuning.canonicalPresetId}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab("tuning")}
+                className="px-2 py-0.5 border rounded text-[9px] uppercase tracking-wider transition-all border-zinc-800 bg-zinc-900/50 text-zinc-300 hover:text-emerald-200 hover:border-emerald-500/40"
+                title="Open tuning controls"
+              >
+                Open
+              </button>
+            </div>
+
             {/* Privacy Footer */}
             <div className="px-2 pt-1 pb-1 mt-auto">
               <div className="text-[8px] text-zinc-700">
                 <span className="text-emerald-500/60">tracking: local</span> <span>(diffs only – no code uploaded)</span>
+              </div>
+            </div>
+          </div>
+        ) : activeTab === 'tuning' ? (
+          <div className="px-2 py-2">
+            <div className="mb-2 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Wrench className="w-4 h-4 text-emerald-400" />
+                <h3 className="text-xs text-emerald-300 uppercase tracking-wider">Tuning</h3>
+              </div>
+              <div className="flex items-center gap-2 text-[9px]">
+                <span className="text-zinc-500 uppercase tracking-wider">Preset</span>
+                <span className="px-2 py-0.5 rounded border border-zinc-800 bg-zinc-900/40 text-zinc-200">
+                  {tuning.presetId}
+                </span>
+              </div>
+            </div>
+
+            {/* Presets */}
+            <div className="mb-4 p-2 rounded border border-zinc-800 bg-zinc-900/30">
+              <div className="text-[9px] text-zinc-200 uppercase tracking-wider mb-1">
+                Preset
+                <HelpTip text={"What: Sets defaults for signal + detector knobs.\nHigher/lower: n/a (preset).\nTradeoff: You can override any field below."} />
+              </div>
+              <Select value={tuning.presetId} onValueChange={(v) => props.onSetPreset?.(v)}>
+                <SelectTrigger size="sm" className="h-8 px-2 py-1 text-[11px] font-mono bg-zinc-950/30 border-zinc-700 text-zinc-200 focus-visible:ring-emerald-500/20">
+                  <SelectValue placeholder="Select preset" />
+                </SelectTrigger>
+                <SelectContent className="bg-zinc-950/95 text-zinc-200 border-zinc-800 shadow-xl font-mono text-[11px]">
+                  <SelectItem className="text-[11px] focus:bg-emerald-500/10 focus:text-emerald-100" value="stable">Stable</SelectItem>
+                  <SelectItem className="text-[11px] focus:bg-emerald-500/10 focus:text-emerald-100" value="balanced_v2">Balanced (canonical)</SelectItem>
+                  <SelectItem className="text-[11px] focus:bg-emerald-500/10 focus:text-emerald-100" value="reactive">Reactive</SelectItem>
+                  <SelectItem className="text-[11px] focus:bg-emerald-500/10 focus:text-emerald-100" value="legacy">Legacy</SelectItem>
+                </SelectContent>
+              </Select>
+              <div className="text-[10px] text-zinc-400 mt-1">
+                Canonical default is <span className="text-zinc-200">{tuning.canonicalPresetId}</span>.
+              </div>
+            </div>
+
+            {/* Direct signal tuning (Momentum / Convergence) */}
+            <div className="mb-4 p-2 rounded border border-zinc-800 bg-zinc-900/20">
+              <div className="text-[9px] text-zinc-200 uppercase tracking-wider mb-2">
+                Momentum (signal)
+                <HelpTip text={"What: Changes Momentum math (not warnings).\nHigher/lower: depends per knob.\nTradeoff: More variance can feel jittery."} />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <label className="text-[9px] text-zinc-300 uppercase tracking-wider">
+                  Base clean
+                  <HelpTip text={"What: Baseline Momentum when diagnostics are clean.\nHigher: steadier high bars.\nLower: more variance, can look 'stalled' if too low."} />
+                  <Num k="signal.momentum.baseClean" v={tuning.signal.momentum.baseClean} min={0} max={100} />
+                </label>
+                <label className="text-[9px] text-zinc-300 uppercase tracking-wider">
+                  Clean bonus
+                  <HelpTip text={"What: Extra Momentum when clean.\nHigher: stays high during clean build.\nLower: avoids 'pinned' momentum."} />
+                  <Num k="signal.momentum.cleanBonus" v={tuning.signal.momentum.cleanBonus} min={0} max={30} />
+                </label>
+                <label className="text-[9px] text-zinc-300 uppercase tracking-wider">
+                  Contrast
+                  <HelpTip text={"What: Midband contrast multiplier.\nHigher: more visible variance.\nTradeoff: too high can flicker."} />
+                  <Num k="signal.momentum.contrast" v={tuning.signal.momentum.contrast} min={50} max={300} />
+                </label>
+                <label className="text-[9px] text-zinc-300 uppercase tracking-wider">
+                  Smoothing α
+                  <HelpTip text={"What: EMA smoothing alpha.\nHigher: reacts faster.\nLower: smoother but laggier."} />
+                  <Num k="signal.momentum.smoothingAlpha" v={tuning.signal.momentum.smoothingAlpha} min={5} max={80} />
+                </label>
+              </div>
+            </div>
+
+            <div className="mb-4 p-2 rounded border border-zinc-800 bg-zinc-900/20">
+              <div className="text-[9px] text-zinc-200 uppercase tracking-wider mb-2">
+                Convergence (signal)
+                <HelpTip text={"What: Changes Convergence math (not warnings).\nHigher/lower: depends per knob.\nTradeoff: too reactive can look noisy."} />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <label className="text-[9px] text-zinc-300 uppercase tracking-wider">
+                  Gain
+                  <HelpTip text={"What: Sigmoid gain (220 = 2.2).\nHigher: more sensitive (more variance).\nLower: steadier, slower to move."} />
+                  <Num k="signal.convergence.gain" v={tuning.signal.convergence.gain} min={50} max={400} />
+                </label>
+                <label className="text-[9px] text-zinc-300 uppercase tracking-wider">
+                  Similarity wt
+                  <HelpTip text={"What: Penalty for repeating the same failure signature.\nHigher: drops Convergence faster when stuck.\nLower: more forgiving of repeats."} />
+                  <Num k="signal.convergence.similarityWeight" v={tuning.signal.convergence.similarityWeight} min={0} max={300} />
+                </label>
+                <label className="text-[9px] text-zinc-300 uppercase tracking-wider">
+                  Sim window
+                  <HelpTip text={"What: Recent steps used for similarity.\nHigher: steadier signal.\nLower: more responsive (and noisier)."} />
+                  <Num k="signal.convergence.similarityWindowSteps" v={tuning.signal.convergence.similarityWindowSteps} min={3} max={12} />
+                </label>
+                <label className="text-[9px] text-zinc-300 uppercase tracking-wider">
+                  Smoothing α
+                  <HelpTip text={"What: EMA smoothing alpha.\nHigher: reacts faster.\nLower: smoother but laggier."} />
+                  <Num k="signal.convergence.smoothingAlpha" v={tuning.signal.convergence.smoothingAlpha} min={5} max={80} />
+                </label>
+              </div>
+            </div>
+
+            {/* Detector + UX knobs */}
+            <div className="p-2 rounded border border-zinc-800 bg-zinc-900/20">
+              <div className="text-[9px] text-zinc-200 uppercase tracking-wider mb-2">
+                Detector + UX
+                <HelpTip text={"What: Changes warning policy + UX.\nDoes NOT change Momentum/Convergence math.\nTradeoff: aggressive settings can spam warnings."} />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <label className="text-[9px] text-zinc-300 uppercase tracking-wider">
+                  Sensitivity
+                  <HelpTip text={"What: How jumpy warnings are.\nHigher: warns earlier.\nLower: fewer false positives."} />
+                  <Num k="detector.sensitivity" v={tuning.detector.sensitivity} min={0} max={100} />
+                </label>
+                <label className="text-[9px] text-zinc-300 uppercase tracking-wider">
+                  Evidence
+                  <HelpTip text={"What: Independent drivers required before warning.\nHigher: more reliable.\nLower: faster but more false positives."} />
+                  <Num k="detector.evidenceRequired" v={tuning.detector.evidenceRequired} min={1} max={3} />
+                </label>
+                <label className="text-[9px] text-zinc-300 uppercase tracking-wider">
+                  Cooldown (s)
+                  <HelpTip text={"What: Minimum seconds between interruptions.\nHigher: calmer UX.\nLower: more frequent nudges."} />
+                  <Num k="detector.cooldownSec" v={tuning.detector.cooldownSec} min={5} max={180} />
+                </label>
+                <label className="text-[9px] text-zinc-300 uppercase tracking-wider">
+                  Stickiness
+                  <HelpTip text={"What: How long warnings stick once flagged.\nHigher: harder to clear.\nLower: clears quickly (can oscillate)."} />
+                  <Num k="detector.stickiness" v={tuning.detector.stickiness} min={0} max={100} />
+                </label>
+              </div>
+              <div className="mt-2">
+                <div className="text-[9px] text-zinc-300 uppercase tracking-wider mb-1">
+                  Intervention
+                  <HelpTip text={"What: How assertive guidance is.\nHard: more directive.\nGentle: light nudge."} />
+                </div>
+                <Select value={tuning.detector.intervention} onValueChange={(v) => props.onSetTuning?.("detector.intervention", v)}>
+                  <SelectTrigger size="sm" className="h-8 px-2 py-1 text-[11px] font-mono bg-zinc-950/30 border-zinc-700 text-zinc-200 focus-visible:ring-emerald-500/20">
+                    <SelectValue placeholder="Select" />
+                  </SelectTrigger>
+                  <SelectContent className="bg-zinc-950/95 text-zinc-200 border-zinc-800 shadow-xl font-mono text-[11px]">
+                    <SelectItem className="text-[11px] focus:bg-emerald-500/10 focus:text-emerald-100" value="gentle">Gentle</SelectItem>
+                    <SelectItem className="text-[11px] focus:bg-emerald-500/10 focus:text-emerald-100" value="medium">Medium</SelectItem>
+                    <SelectItem className="text-[11px] focus:bg-emerald-500/10 focus:text-emerald-100" value="hard">Hard</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
             </div>
           </div>

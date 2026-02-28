@@ -6,6 +6,8 @@ import { renderPromptLeverageHtml } from "./panelViewReact";
 type PromptLeverageWebviewMsg =
   | { type: "ready" }
   | { type: "ignore" }
+  | { type: "setTuning"; key: string; value: unknown }
+  | { type: "setTuningPreset"; presetId: string }
   | { type: "collapse" };
 
 export class PromptLeverageHudPanel {
@@ -28,6 +30,15 @@ export class PromptLeverageHudPanel {
       }
       if (type === "ignore") {
         vscode.commands.executeCommand("promptLeverage.ignoreNudge");
+      }
+      if (type === "setTuning") {
+        const key = typeof (msg as any).key === "string" ? (msg as any).key : "";
+        const value = (msg as any).value;
+        if (key) vscode.commands.executeCommand("promptLeverage.setTuning", { key, value });
+      }
+      if (type === "setTuningPreset") {
+        const presetId = typeof (msg as any).presetId === "string" ? (msg as any).presetId : "";
+        if (presetId) vscode.commands.executeCommand("promptLeverage.setTuningPreset", { presetId });
       }
       if (type === "collapse") {
         panel.dispose();
