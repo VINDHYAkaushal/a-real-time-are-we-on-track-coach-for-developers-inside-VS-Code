@@ -16,4 +16,4 @@ The framework is a web application that provides developer identity profiles. De
 - **Public profile URLs** — Each user gets a canonical profile URL suitable for sharing.
 - **REST API** — Score and lead endpoints are HTTP-based and can be called from any client.
 - **GitHub-backed** — Profiles are tied to GitHub identity and repository selection.
-- **Configurable** — Run the application with your own GitHub OAuth app and Supabase project.
+- **Configurable** — Run the application with your own GitHub OAuth app and PostgreSQL database (see [Quickstart](quickstart.md)).
