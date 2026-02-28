@@ -1,5 +1,17 @@
 # DevPulse — Claude Instructions
 
+## Repository layout
+
+The codebase is a **monorepo**:
+
+- **`frontend/`** — Next.js 15 app (App Router). All HTTP endpoints and UI live here. Uses **Prisma + PostgreSQL** (not Supabase) for the main app.
+- **`backend/`** — Shared server-only modules (GitHub snapshot generation, snapshot store) imported by frontend via Next.js `externalDir`.
+- **`extension/`** — VS Code/Cursor "Prompt Leverage" extension; telemetry tables may use Supabase (see `supabase/` and extension README).
+
+Paths in this file (e.g. `/lib/score.ts`) are relative to **`frontend/`** unless stated otherwise.
+
+---
+
 ## What We're Building
 
 DevPulse is an AI-powered developer identity platform. A developer connects their GitHub, the AI reads their actual code and generates a profile that feels more accurate than anything they'd write themselves, and they share it. That share is the growth engine.
@@ -10,9 +22,9 @@ DevPulse is an AI-powered developer identity platform. A developer connects thei
 
 ## Tech Stack
 
-- **Framework:** Next.js 14 (App Router)
+- **Framework:** Next.js 14+ (App Router; repo uses Next.js 15)
 - **Auth:** NextAuth.js with GitHub OAuth provider
-- **Database:** Supabase (PostgreSQL)
+- **Database:** PostgreSQL via Prisma (main app). Supabase referenced for extension telemetry tables.
 - **GitHub data:** Octokit REST client
 - **AI:** Anthropic Claude API (`claude-sonnet-4-5`) or OpenAI GPT-4o — model is configurable via `AI_PROVIDER` env var
 - **Background jobs:** Inngest
@@ -204,6 +216,8 @@ Never show a loading spinner. Show specific progress with real numbers.
 
 ## Environment Variables
 
+See **`.env.example`** at the repository root for a full list. Main variables:
+
 ```bash
 # Auth
 NEXTAUTH_URL=
@@ -211,15 +225,16 @@ NEXTAUTH_SECRET=
 GITHUB_CLIENT_ID=
 GITHUB_CLIENT_SECRET=
 
-# Database
-NEXT_PUBLIC_SUPABASE_URL=
-NEXT_PUBLIC_SUPABASE_ANON_KEY=
-SUPABASE_SERVICE_ROLE_KEY=
+# Database (Prisma / PostgreSQL)
+DATABASE_URL=
+# Or: POSTGRES_PRISMA_URL, POSTGRES_URL, POSTGRES_URL_NON_POOLING, DATABASE_DIRECT_URL
 
 # AI
 AI_PROVIDER=anthropic                  # or "openai"
 ANTHROPIC_API_KEY=
 OPENAI_API_KEY=
+OPENAI_MODEL=
+OPENAI_BASE_URL=
 
 # Background jobs
 INNGEST_EVENT_KEY=
@@ -235,7 +250,17 @@ NEXT_PUBLIC_POSTHOG_HOST=
 # Cache
 UPSTASH_REDIS_REST_URL=
 UPSTASH_REDIS_REST_TOKEN=
+
+# Admin (optional)
+ADMIN_GITHUB_LOGINS=
+
+# Extension / telemetry (optional)
+AI_TOKEN_PRICE_PER_1K_USD=
+DEV_TELEMETRY_BYPASS=
+DEV_TELEMETRY_BYPASS_LOGIN=
 ```
+
+Supabase vars (`NEXT_PUBLIC_SUPABASE_*`, `SUPABASE_SERVICE_ROLE_KEY`) are used only if the extension or other features rely on Supabase.
 
 ---
 
@@ -256,19 +281,22 @@ If you find yourself reaching for one of these, stop and ask whether the share r
 
 ## Commands
 
+Run from **`frontend/`** unless noted.
+
 ```bash
 # Dev
 npm run dev
 
-# Type check
+# Type check (if script exists)
 npm run typecheck
 
-# Lint
+# Lint (if script exists)
 npm run lint
 
-# DB migrations (run from project root)
-npx supabase db push
+# DB migrations (from frontend/)
+npx prisma migrate dev
+npx prisma generate
 
-# Trigger ingestion locally (with Inngest dev server)
+# Trigger ingestion locally (with Inngest dev server, if used)
 npx inngest-cli@latest dev
 ```
