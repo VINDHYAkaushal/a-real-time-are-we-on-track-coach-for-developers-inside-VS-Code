@@ -255,7 +255,7 @@ These are used by authenticated API routes; you do not need to pass them manuall
 | `DEV_TELEMETRY_BYPASS` | No | Set to `1` for local dev to mint telemetry tokens without sign-in. |
 | `DEV_TELEMETRY_BYPASS_LOGIN` | No | Username when bypass is enabled. |
 
-See [.env.example](../.env.example) at the repository root for the full list.
+See [`configuration.md`](configuration.md) for a consolidated description of all configuration used by sploink.
 
 ### Auth configuration
 

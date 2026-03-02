@@ -1,6 +1,6 @@
 # Quickstart
 
-Get DevPulse running locally in a few steps.
+Get sploink running locally in a few steps.
 
 ---
 
@@ -31,14 +31,14 @@ Get DevPulse running locally in a few steps.
 
 3. **Environment variables**
 
-   From the **repository root**, copy the example file and edit with your values:
+   From the **repository root**, create a `.env` file and edit it with your values:
 
    ```bash
    cd <repository>
-   cp .env.example .env
+   touch .env    # or create it manually on Windows
    ```
 
-   The Next.js app loads `.env` from the repo root in development (see `frontend/next.config.ts`). You can instead use `frontend/.env.local`; variables there take precedence.
+   The Next.js app loads `.env` from the repo root in development (see `frontend/next.config.ts`). You can also use `frontend/.env.local`; variables there take precedence over the root file for the frontend.
 
 ### Required variables
 
@@ -64,7 +64,7 @@ The app also accepts `POSTGRES_PRISMA_URL`, `POSTGRES_URL`, `POSTGRES_URL_NON_PO
 | `DEV_TELEMETRY_BYPASS` | Set to `1` to allow telemetry token minting without sign-in (local dev only). |
 | `DEV_TELEMETRY_BYPASS_LOGIN` | Username used when `DEV_TELEMETRY_BYPASS=1`. |
 
-See [.env.example](../.env.example) at the repository root for the full list.
+For a consolidated view of all configuration options, see [`configuration.md`](configuration.md).
 
 ---
 
@@ -110,4 +110,4 @@ The app is available at [http://localhost:3000](http://localhost:3000) (or the p
 
 - [Usage](usage.md) — Workflows and patterns.
 - [API Reference](api-reference.md) — Endpoints and request/response shapes.
-- [LLM Gateway](llm-gateway.md) — Use DevPulse as an OpenAI-compatible proxy for Cursor.
+- [LLM Gateway](llm-gateway.md) — Use sploink as an OpenAI-compatible proxy for Cursor.

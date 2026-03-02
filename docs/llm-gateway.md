@@ -1,11 +1,11 @@
 # LLM Gateway (Cursor)
 
-DevPulse can act as a **transparent OpenAI-compatible gateway** so you can measure **token usage + estimated cost** without changing how Cursor displays model output.
+sploink can act as a **transparent OpenAI-compatible gateway** so you can measure **token usage + estimated cost** without changing how Cursor displays model output.
 
 ## What this does (B2)
 
 - Cursor still receives the full LLM response (normal UX).
-- DevPulse proxies the request to the upstream provider and logs **usage only** into telemetry:
+- sploink proxies the request to the upstream provider and logs **usage only** into telemetry:
   - `prompt_tokens`
   - `completion_tokens`
   - `total_tokens`
@@ -23,7 +23,7 @@ Run your Next dev server (default: `http://localhost:3000`).
 In Cursor settings for OpenAI-compatible providers:
 
 - **Base URL**: `http://localhost:3000/api/llm`
-- **API Key**: use your DevPulse telemetry token (minted on `/extension`)
+- **API Key**: use your sploink telemetry token (minted on `/extension`)
 
 Cursor should hit:
 - `GET /api/llm/v1/models`
@@ -31,7 +31,7 @@ Cursor should hit:
 
 ### 3) Ensure an upstream provider is configured server-side
 
-DevPulse needs an upstream key:
+sploink needs an upstream key:
 
 ```bash
 OPENAI_API_KEY=...
