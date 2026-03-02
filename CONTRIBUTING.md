@@ -1,4 +1,4 @@
-# Contributing to DevPulse
+# Contributing to sploink
 
 Thank you for your interest in contributing. This document explains how to set up your environment, run checks, and submit changes.
 
@@ -17,7 +17,7 @@ Thank you for your interest in contributing. This document explains how to set u
 
 2. **Environment**
 
-   From the repository root, copy `.env.example` to `.env` and fill in required variables (see [Quickstart](docs/quickstart.md)).
+   From the repository root, create a `.env` file and fill in required variables (see [Getting started](docs/getting-started.md) and [Configuration](docs/configuration.md)).
 
 3. **Database**
 

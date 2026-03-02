@@ -15,7 +15,7 @@ Then run the extension:
 - Open `extension/` in VS Code (or Cursor)
 - Press **F5** (Extension Development Host)
 
-## Connect to DevPulse server
+## Connect to sploink server
 
 1. Start the web app (in another terminal):
 
@@ -29,6 +29,6 @@ npm run dev
 
 ## Notes
 
-- The server expects the Supabase tables from `supabase/migrations/20260224000000_intent_telemetry.sql`.
+- The server expects the Supabase tables from `supabase/migrations/20260224220000_init_devpulse.sql`.
 - This MVP captures diagnostics + git diff churn + file activity + task completions and uploads them to `/api/telemetry/events`.
 
