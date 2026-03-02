@@ -70,4 +70,3 @@ export class PromptLeverageHudPanel {
     this.panel.webview.postMessage({ type: "state", state });
   }
 }
-

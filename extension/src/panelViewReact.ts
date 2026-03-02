@@ -158,4 +158,3 @@ export class PromptLeverageViewProvider implements vscode.WebviewViewProvider {
     void this.view?.webview.postMessage({ type: "data", data });
   }
 }
-

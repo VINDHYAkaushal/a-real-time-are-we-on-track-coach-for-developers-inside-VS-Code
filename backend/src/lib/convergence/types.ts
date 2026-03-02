@@ -39,12 +39,30 @@ export interface AcceptanceEvent extends BaseEvent {
   trigger: 'tests_green' | 'manual_accept' | 'pr_opened';
 }
 
+export interface OptimizerStateSnapshotEvent {
+  type: 'OPTIMIZER_STATE_SNAPSHOT';
+  ts: string;                    // or number, match what extension sends
+  payload: {
+    mode: SessionMode;
+    iteration: number;
+    rollingLeverage: number;
+    pConverging: number;
+    similarity: number;
+    churn: number;
+    progress: number;
+    cost: number;
+    validation: string;          // or { kind: string; ageMs: number | null }
+    // Add any other fields you actually push in extension.ts
+  };
+}
+
 export type IntentEvent =
   | FileActivitySnapshotEvent
   | GitDiffSnapshotEvent
   | DiagnosticsSnapshotEvent
   | CommandRanEvent
-  | AcceptanceEvent;
+  | AcceptanceEvent
+  | OptimizerStateSnapshotEvent;;
 
 export type SessionMode = 'OnTrack' | 'Looping' | 'Drifting' | 'Stalled';
 export type IntentPred = 'Explore' | 'Implement' | 'Debug' | 'Validate';
