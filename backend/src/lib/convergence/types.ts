@@ -64,7 +64,7 @@ export type IntentEvent =
   | AcceptanceEvent
   | OptimizerStateSnapshotEvent;;
 
-export type SessionMode = 'OnTrack' | 'Looping' | 'Drifting' | 'Stalled';
+export type SessionMode = 'OnTrack' | 'Looping' | 'Drifting' | 'Stalled' | 'Plateauing';
 export type IntentPred = 'Explore' | 'Implement' | 'Debug' | 'Validate';
 
 export interface OptimizerEvidence {

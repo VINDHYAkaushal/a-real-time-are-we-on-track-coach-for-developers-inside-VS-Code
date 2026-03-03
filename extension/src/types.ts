@@ -1,4 +1,4 @@
-export type SessionMode = "OnTrack" | "Looping" | "Drifting";
+export type SessionMode = "OnTrack" | "Looping" | "Drifting" | "Stalled" | "Plateauing";
 
 export type CommandKind = "test" | "build" | "lint" | "typecheck" | "format" | "other";
 
@@ -31,6 +31,7 @@ export type OptimizerState = {
   evidenceLevel: "provisional" | "validated" | "tests_green";
   iteration: number;
   rollingLeverage: number;
+  
   // Convergence: raw model score + display score.
   // `pConvergingRaw` is the underlying signal; `pConverging` may be smoothed for stability.
   pConvergingRaw: number; // 0..1, probability-like score
@@ -80,5 +81,6 @@ export type OptimizerState = {
       intervention: "gentle" | "medium" | "hard";
     };
   };
+  explanationCodes: string[];
 };
 
