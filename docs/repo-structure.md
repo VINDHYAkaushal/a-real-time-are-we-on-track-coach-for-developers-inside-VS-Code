@@ -15,6 +15,7 @@ The app is a small monorepo: the main web app lives in `frontend/`, shared serve
 ├── extension/
 ├── frontend/
 ├── supabase/
+├── prompt_leverage_mock/
 ├── CLAUDE.md
 ├── CONTRIBUTING.md
 ├── LICENSE
@@ -108,8 +109,7 @@ There is no separate `backend` server process; these modules are loaded by Next.
   - `npm run package` — packages the extension for distribution.
 - `extension/README.md` — Developer instructions for running and connecting the extension.
 - `extension/src/**` — Core extension implementation (entrypoint, panel views, telemetry client).
-- `extension/scripts/build-webview.mjs` — Builds (or verifies) the webview UI bundle used inside the panel.
-- `extension/media/prompt-leverage-panel/**` — Vendored webview bundle (`index.html` + `assets/panel.{css,js}`) loaded by the extension at runtime.
+- `extension/scripts/build-webview.mjs` — Builds the React-based webview UI used inside the panel.
 - `extension/extension_sandbox/**` — A collection of smoke tests and experimental scenarios for the extension, not part of the core product.
 
 At runtime, the extension sends events to the app’s `/api/telemetry/events` endpoint using a bearer token generated from `/extension` in the web app.
@@ -142,6 +142,10 @@ Contents:
 - `.gitignore` — Ignores local Supabase state.
 
 The main app does **not** depend on a Supabase deployment in production; this folder is primarily for extension telemetry experiments and local development.
+
+### `prompt_leverage_mock/`
+
+UI prototype and design assets for the Prompt Leverage panel (HTML/CSS/React mocks). This directory is not required to run sploink; treat it as design reference only.
 
 ### Other root files
 
